@@ -73,7 +73,7 @@ Use `uv sync --locked` to install development dependencies. The regular CI check
 
 1. Update the version in the integration manifest and `pyproject.toml`, and keep the lockfile current. Review `hacs.json` if the minimum supported Home Assistant version changes.
 2. Run **Release changelog** from GitHub Actions on the release branch. Review the Markdown in the job summary or download the `release-notes` artifact. git-cliff groups user-visible Conventional Commits and omits routine maintenance entries. [git-cliff GitHub integration](https://git-cliff.org/docs/integration/github/)
-3. When ready to publish, create and push a stable tag matching the manifest, for example `v0.1.0` for `0.1.0`. The **Build and publish HACS release** workflow packages the integration as `protected_cover.zip` and publishes it as a GitHub Release with notes for that tag. HACS uses that asset and shows the release notes to users. [HACS integration packaging](https://www.hacs.dev/docs/publish/integration/)
+3. When ready to publish, create and push a stable tag matching the manifest, for example `v0.1.0` for `0.1.0`. The **Build and publish HACS release** workflow packages the integration as `ha-safe-cover.zip` and publishes it as a GitHub Release with notes for that tag. HACS uses that asset and shows the release notes to users. [HACS integration packaging](https://www.hacs.dev/docs/publish/integration/)
 
 ### Run the local simulator
 

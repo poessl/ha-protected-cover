@@ -38,7 +38,7 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: hacs-package
-          path: protected_cover.zip
+          path: ha-safe-cover.zip
           if-no-files-found: error
   publish:
     needs: [build, changelog]
@@ -56,6 +56,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" protected_cover.zip \
+          gh release create "$GITHUB_REF_NAME" ha-safe-cover.zip \
             --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "ha-safe-cover ${GITHUB_REF_NAME#v}" --notes-file release-notes.md
