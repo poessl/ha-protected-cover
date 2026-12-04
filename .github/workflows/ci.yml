@@ -1,0 +1,51 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run --locked ruff check
+      - run: uv run --locked ruff format --check
+      - run: uv run --locked mypy custom_components/protected_cover
+      - run: uv run --locked pytest --cov --cov-report=term-missing --cov-report=xml
+      - name: Gate line and branch coverage
+        run: |
+          uv run --locked python - <<'PYTHON'
+          from xml.etree import ElementTree
+
+          summary = ElementTree.parse("coverage.xml").getroot()
+          for kind, threshold in (("line", 0.95), ("branch", 0.90)):
+              actual = float(summary.attrib[f"{kind}-rate"])
+              print(f"{kind}: {actual:.2%} (required {threshold:.0%})")
+              if actual < threshold:
+                  raise SystemExit(1)
+          PYTHON
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: python-coverage
+          path: coverage.xml
+  browser:
+    uses: ./.github/workflows/browser.yml
+    with:
+      version: '2026.12.0'
+  hassfest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Set documentation URL for validation
+        run: |
+          manifest=custom_components/protected_cover/manifest.json
+          jq --arg docs "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"             '{domain, name, codeowners, config_flow, dependencies, documentation: $docs, integration_type, iot_class, version}'             "$manifest" > "$manifest.tmp"
+          mv "$manifest.tmp" "$manifest"
+      - uses: home-assistant/actions/hassfest@master

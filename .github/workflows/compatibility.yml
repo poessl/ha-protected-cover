@@ -1,0 +1,36 @@
+name: Core compatibility
+on:
+  schedule:
+    - cron: '35 4 * * 2'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  versions:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.versions.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v6
+      - id: versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          minimum=$(jq -r .homeassistant hacs.json)
+          stable=$(gh api repos/home-assistant/core/releases/latest --jq .tag_name)
+          beta=$(gh api 'repos/home-assistant/core/releases?per_page=30' --jq '[.[] | select(.prerelease) | .tag_name][0] // empty')
+          if [[ -n "$beta" ]] && [[ "$(printf '%s\n' "$stable" "$beta" | sort -V | tail -1)" == "$beta" ]] && [[ "${beta%%b*}" != "$stable" ]]; then
+            versions=$(jq -cn --arg minimum "$minimum" --arg stable "$stable" --arg beta "$beta" '[$minimum,$stable,$beta] | unique')
+          else
+            versions=$(jq -cn --arg minimum "$minimum" --arg stable "$stable" '[$minimum,$stable] | unique')
+          fi
+          echo "matrix=$versions" >> "$GITHUB_OUTPUT"
+  browser:
+    needs: versions
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ${{ fromJSON(needs.versions.outputs.matrix) }}
+    uses: ./.github/workflows/browser.yml
+    with:
+      version: ${{ matrix.version }}
