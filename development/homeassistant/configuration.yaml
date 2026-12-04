@@ -1,0 +1,52 @@
+default_config:
+input_select:
+  fixture_window:
+    options: [closed, open, tilted, unavailable]
+  fixture_feedback:
+    options: [normal, unknown_position, unavailable]
+input_number:
+  fixture_start:
+    min: 0
+    max: 100
+    step: 1
+    initial: 60
+  fixture_report_delay:
+    min: 0.1
+    max: 3
+    step: 0.05
+    initial: 0.25
+  fixture_wind:
+    min: 0
+    max: 120
+input_boolean:
+  fixture_wind_offline:
+  fixture_terrace_door:
+  fixture_terrace_occupied:
+template:
+  - sensor:
+      - name: Test window
+        unique_id: fixture_window_sensor
+        availability: "{{ not is_state('input_select.fixture_window', 'unavailable') }}"
+        state: "{{ states('input_select.fixture_window') }}"
+      - name: Test wind speed
+        unique_id: fixture_wind_sensor
+        availability: "{{ is_state('input_boolean.fixture_wind_offline', 'off') }}"
+        state: "{{ states('input_number.fixture_wind') | float(0) }}"
+    binary_sensor:
+      - name: Test terrace door
+        unique_id: fixture_terrace_door
+        state: "{{ is_state('input_boolean.fixture_terrace_door', 'on') }}"
+      - name: Test terrace occupied
+        unique_id: fixture_terrace_occupied
+        state: "{{ is_state('input_boolean.fixture_terrace_occupied', 'on') }}"
+cover:
+  - platform: cover_fixture
+lovelace:
+  dashboards:
+    fixture-demo:
+      mode: yaml
+      title: Safe cover fixture
+      show_in_sidebar: true
+      filename: dashboard.yaml
+input_button:
+  fixture_reset:

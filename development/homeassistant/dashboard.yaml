@@ -1,0 +1,29 @@
+title: Safe cover fixture
+views:
+  - title: Fixture
+    cards:
+      - type: entities
+        title: Source covers
+        entities:
+          - cover.fixture_delayed
+          - cover.fixture_instant
+          - cover.fixture_no_stop
+      - type: entities
+        title: Rule inputs
+        entities:
+          - input_select.fixture_window
+          - input_number.fixture_wind
+          - input_boolean.fixture_wind_offline
+          - input_boolean.fixture_terrace_door
+          - input_boolean.fixture_terrace_occupied
+          - sensor.test_window
+          - sensor.test_wind_speed
+          - binary_sensor.test_terrace_door
+          - binary_sensor.test_terrace_occupied
+      - type: entities
+        title: Delayed cover feedback
+        entities:
+          - input_number.fixture_start
+          - input_number.fixture_report_delay
+          - input_select.fixture_feedback
+          - input_button.fixture_reset
