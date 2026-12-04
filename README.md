@@ -5,7 +5,7 @@ ha-safe-cover wraps a Home Assistant cover and limits the positions requested th
 > **Project status**
 > This is a personal hobby project under active development. AI generated parts of the code, tests, and documentation. Verify the behavior with your own setup before relying on it, and use independent hardware safeguards wherever unexpected movement could cause harm.
 
-Install `custom_components/protected_cover` into your HA configuration directory under `custom_components`, then restart HA. When distributed from a Git repository, add its URL to HACS as a custom repository of type **Integration**. HACS installs the same component directory. To roll back, back up your HA configuration, restore the previous component version, and restart HA.
+Install `custom_components/protected_cover` into your HA configuration directory under `custom_components`, then restart HA. After the first GitHub release is published, add the repository URL to HACS as a custom repository of type **Integration**. HACS installs the released ZIP into the component directory. To roll back, back up your HA configuration, restore the previous component version, and restart HA.
 
 In **Settings → Devices & services → Helpers**, create a **ha-safe-cover** helper with a registered source that supports native set-position. Open the [integration detail page](http://my.home-assistant.io/redirect/integration/?domain=protected_cover) or navigate to `/config/integrations/integration/protected_cover`. Use the entry menu to add a restriction. Use the restriction's menu to edit, disable or delete it. The parent **Reconfigure** menu changes source and policy settings while preserving the wrapper entity ID.
 
@@ -18,7 +18,7 @@ Point dashboards, automations, scripts and voice exposure at the wrapper. Remove
 | **Name** | The display name of the new wrapper. Point your automations and dashboards at this entity. |
 | **Source cover** | The existing cover that reports position and receives movement requests. It must support setting an exact position. |
 | **Out-of-range requests → Clamp** | Move to the nearest allowed position. If the range is 40–70%, an Open request becomes 70%. |
-| **Out-of-range requests → Reject** | Decline a request outside the allowed range and leave the cover where it is. |
+| **Out-of-range requests → Reject** | Decline a request outside the allowed range. Some covers may still be moving from an earlier command. |
 | **Enforcement mode → Passive** | Apply restrictions whenever a command reaches the wrapper. An already moving cover continues when a condition changes. |
 | **Enforcement mode → Stop incompatible motion** | Watch condition and motion changes and issue Stop when ongoing motion is incompatible with the current restrictions. |
 | **Enforcement mode → Stop and correct position** | Apply the same Stop behavior. Once stationary, a cover outside a valid range can move to the nearest allowed position without another user command. |
@@ -74,6 +74,8 @@ Use `uv sync --locked` to install development dependencies. The regular CI check
 1. Update the version in the integration manifest and `pyproject.toml`, and keep the lockfile current. Review `hacs.json` if the minimum supported Home Assistant version changes.
 2. Run **Release changelog** from GitHub Actions on the release branch. Review the Markdown in the job summary or download the `release-notes` artifact. git-cliff groups user-visible Conventional Commits and omits routine maintenance entries. [git-cliff GitHub integration](https://git-cliff.org/docs/integration/github/)
 3. When ready to publish, create and push a stable tag matching the manifest, for example `v0.1.0` for `0.1.0`. The **Build and publish HACS release** workflow packages the integration as `ha-safe-cover.zip` and publishes it as a GitHub Release with notes for that tag. HACS uses that asset and shows the release notes to users. [HACS integration packaging](https://www.hacs.dev/docs/publish/integration/)
+
+GitHub does not start the separate **HACS validation** workflow when the release was published with the workflow token. That workflow is available through **Run workflow** in the Actions tab. [GitHub workflow token behavior](https://docs.github.com/en/actions/how-tos/writing-workflows/choosing-when-your-workflow-runs/triggering-a-workflow#triggering-a-workflow-from-a-workflow)
 
 ### Run the local simulator
 
