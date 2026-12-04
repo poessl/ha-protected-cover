@@ -14,7 +14,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
 
 from .conditions import Rule, compile_rule
-from .protection import evaluate
+from .protection import Bounds, evaluate
 from .source import DOMAIN, MOVING, STATIONARY, Source, resolve
 
 _LOGGER = logging.getLogger(__name__)
@@ -45,6 +45,7 @@ class Runtime:
         self.action: str | None = None
         self.target: int | None = None
         self._target_context: str | None = None
+        self._target_bounds = Bounds()
         self._lock = asyncio.Lock()
         self._generation = 0
         self._intent = 0
@@ -57,6 +58,7 @@ class Runtime:
         self._stop_failed = False
         self._awaiting_stationary: State | None = None
         self._task: asyncio.Task | None = None
+        self._reconciliations: set[asyncio.Task] = set()
         self._dirty = False
         self._observed_policy = False
         self._unsubscribe_states: Callable[[], None] | None = None
@@ -110,6 +112,9 @@ class Runtime:
         return "ready"
 
     async def reconcile(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        task = asyncio.current_task()
+        assert task is not None
+        self._reconciliations.add(task)
         candidate = self._read_snapshot()
         self._generation += 1
         generation = self._generation
@@ -145,6 +150,7 @@ class Runtime:
                 self._failed_config = True
                 _LOGGER.warning("Unable to activate restriction configuration")
         finally:
+            self._reconciliations.discard(task)
             if not committed:
                 for rule in rules:
                     rule.checker.async_unload()
@@ -188,6 +194,7 @@ class Runtime:
             self._target_context = None
             self._stopped = self._corrected = self._stop_failed = False
             self._suppressed = True
+            self._observed_policy = False
             self._awaiting_stationary = None
         if source.state is not self.source.state and source.state:
             if source.motion in STATIONARY:
@@ -213,7 +220,9 @@ class Runtime:
         if policy != self.policy and self._observed_policy:
             self._suppressed = False
             self._corrected = False
-        self._observed_policy = self.snapshot is not None
+        self._observed_policy |= (
+            self.snapshot is not None and self.source.reactive and not policy.failed
+        )
         self.policy = policy
         if self.source.actual is not None and policy.bounds.contains(
             self.source.actual
@@ -252,7 +261,7 @@ class Runtime:
         if moving_or_pending:
             if self.target is not None:
                 unsafe = not bounds.contains(self.target)
-                if actual is None and (bounds.low != 0 or bounds.high != 100):
+                if actual is None and bounds != self._target_bounds:
                     unsafe = True
                 elif (
                     actual is not None
@@ -330,8 +339,15 @@ class Runtime:
                 self.action = "unchanged"
                 self.publish()
                 return
-            await self._send("set_cover_position", context or Context(), reason, target)
-            self.changed()
+            self._stopped = False
+            self._stop_failed = False
+            self._awaiting_stationary = None
+            try:
+                await self._send(
+                    "set_cover_position", context or Context(), reason, target
+                )
+            finally:
+                self.changed()
 
     async def stop(self, context: Context | None) -> None:
         self._intent += 1
@@ -386,6 +402,7 @@ class Runtime:
             raise error("source_failure") from exc
         self.action = reason
         self.target = target
+        self._target_bounds = self.policy.bounds
         self._target_context = context.id if target is not None else None
         self.publish()
 
@@ -398,6 +415,8 @@ class Runtime:
             self._unsubscribe_states()
         if self._task:
             self._task.cancel()
+        for reconciliation in self._reconciliations:
+            reconciliation.cancel()
         for rule in self.rules:
             rule.checker.async_unload()
         self.publish = lambda: None

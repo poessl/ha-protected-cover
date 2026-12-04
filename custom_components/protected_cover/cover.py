@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from homeassistant.components.cover import CoverEntity
+from homeassistant.components.cover import CoverDeviceClass, CoverEntity
 from homeassistant.components.cover import CoverEntityFeature as Feature
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -26,7 +26,20 @@ class ProtectedCover(CoverEntity):
     def __init__(self, runtime: Runtime) -> None:
         self.runtime = runtime
         self._attr_unique_id = runtime.entry.entry_id
-        self._attr_name = runtime.entry.title
+
+    @property
+    def name(self) -> str:
+        return self.runtime.entry.title
+
+    @property
+    def device_class(self) -> CoverDeviceClass | None:
+        source = self.runtime.source.state
+        value = source.attributes.get("device_class") if source else None
+        return (
+            CoverDeviceClass(value)
+            if isinstance(value, str) and value in CoverDeviceClass
+            else None
+        )
 
     async def async_added_to_hass(self) -> None:
         self.runtime.publish = self._publish

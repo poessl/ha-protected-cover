@@ -33,7 +33,6 @@
   },
   "config_subentries": {
     "restriction": {
-      "title": "Einschränkung",
       "step": {
         "user": {
           "title": "Einschränkung hinzufügen",
@@ -67,7 +66,8 @@
       },
       "initiate_flow": {
         "user": "Einschränkung hinzufügen"
-      }
+      },
+      "entry_type": "Einschränkung"
     }
   },
   "selector": {

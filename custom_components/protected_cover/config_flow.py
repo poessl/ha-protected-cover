@@ -1,6 +1,7 @@
 """Native entry and restriction forms."""
 
 from collections.abc import Mapping
+from copy import deepcopy
 from typing import Any
 
 import probatio as vol
@@ -104,9 +105,10 @@ class ProtectedCoverFlow(ConfigFlow, domain=DOMAIN):
                         key: value for key, value in data.items() if key != "source"
                     }
                     stored["source_entity_registry_id"] = chosen.id
+                    await self.async_set_unique_id(chosen.id)
                     if entry:
                         return self.async_update_and_abort(
-                            entry, title=data["name"], data=stored
+                            entry, title=data["name"], data=stored, unique_id=chosen.id
                         )
                     return self.async_create_entry(title=data["name"], data=stored)
         return self.async_show_form(
@@ -146,6 +148,13 @@ class PositionSelector(NumberSelector):
             return position(value)
         except ValueError as exc:
             raise vol.Invalid(str(exc)) from exc
+
+
+class StoredConditionSelector(ConditionSelector):
+    def __call__(self, value: Any) -> Any:
+        # Native validation can turn strings into live Template objects.
+        super().__call__(deepcopy(value))
+        return value
 
 
 class RestrictionFlow(ConfigSubentryFlow):
@@ -206,7 +215,7 @@ class RestrictionFlow(ConfigSubentryFlow):
                     "enabled": BooleanSelector(),
                     "min_position": number,
                     "max_position": number,
-                    "conditions": ConditionSelector(),
+                    "conditions": StoredConditionSelector(),
                 },
                 values,
             ),
