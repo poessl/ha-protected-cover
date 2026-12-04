@@ -6,3 +6,4 @@
 - Intersect matching ranges and apply clamp or reject behavior.
 - Add opt-in reactive Stop and corrective modes.
 - Add redacted diagnostics and English and German translations.
+- Emit a Home Assistant event for each blocked movement attempt.

@@ -4,7 +4,8 @@ from typing import Any
 
 from homeassistant.components.cover import CoverDeviceClass, CoverEntity
 from homeassistant.components.cover import CoverEntityFeature as Feature
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import Context, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import ProtectedEntry
@@ -99,23 +100,56 @@ class ProtectedCover(CoverEntity):
             "last_action": runtime.action,
         }
 
-    async def async_open_cover(self, **kwargs: Any) -> None:
-        await self.runtime.move(100, self._context)
+    @callback
+    def _command_blocked(
+        self, action: str, target: int | None, reason: str, context: Context | None
+    ) -> None:
+        self.hass.bus.async_fire(
+            "protected_cover_command_blocked",
+            {
+                "entity_id": self.entity_id,
+                "action": action,
+                "requested_position": target,
+                "reason": reason,
+            },
+            context=context,
+        )
 
-    async def async_close_cover(self, **kwargs: Any) -> None:
-        await self.runtime.move(0, self._context)
+    async def _move(self, action: str, target: int) -> None:
+        context = self._context
+        try:
+            await self.runtime.move(target, context)
+        except HomeAssistantError as exc:
+            reason = exc.translation_key
+            if reason and reason != "source_failure":
+                self._command_blocked(action, target, reason, context)
+            raise
+
+    async def async_open_cover(
+        self, *, _action: str = "open_cover", **kwargs: Any
+    ) -> None:
+        await self._move(_action, 100)
+
+    async def async_close_cover(
+        self, *, _action: str = "close_cover", **kwargs: Any
+    ) -> None:
+        await self._move(_action, 0)
 
     async def async_set_cover_position(self, **kwargs: Any) -> None:
         try:
             target = position(kwargs["position"])
         except ValueError:
+            self._command_blocked(
+                "set_cover_position", None, "invalid_position", self._context
+            )
             raise error("invalid_position") from None
-        await self.runtime.move(target, self._context)
+        await self._move("set_cover_position", target)
 
     async def async_stop_cover(self, **kwargs: Any) -> None:
         await self.runtime.stop(self._context)
 
     async def async_toggle(self, **kwargs: Any) -> None:
         if self.runtime.source.motion not in ("open", "closed", "opening", "closing"):
+            self._command_blocked("toggle", None, "unknown_direction", self._context)
             raise error("unknown_direction")
-        await super().async_toggle(**kwargs)
+        await super().async_toggle(_action="toggle", **kwargs)

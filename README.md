@@ -51,3 +51,17 @@ All Home Assistant setup uses native UI forms. Compose mounts the integration an
 To run the example, configure the three restrictions from the table. Set the window to tilted and wind to 60, then exercise Open, Close and target 55. Turn the terrace sensor on to create a conflict. Clear the terrace conflict, mark the window unavailable, then recover it. To test reactivity, start with window closed and wind below 50. Close the delayed cover and change the window to open while the cover is closing below 40. Compare passive operation, reactive Stop and corrective recovery to 40. Restart with `docker compose restart homeassistant` and verify the same wrapper and rule entries remain.
 
 Run the Python suite with `uv run --locked pytest --cov`. For the browser smoke, install Chromium with `uv run --locked playwright install chromium` and run `uv run --locked python development/browser/smoke.py` against a fresh disposable Compose instance. Failures save a trace under `test-results/`. To test in parallel with a local instance, set `COMPOSE_PROJECT_NAME`, `HA_PORT`, `HA_CONFIG_DIR`, and `HA_URL` to an isolated project, port, writable host directory, and matching URL. To reset the default instance, run `docker compose down`, move `work/ha-config` to a backup location, and start Compose again.
+
+## Notifications for blocked commands
+
+In the automation editor, add an **Event** trigger for
+`protected_cover_command_blocked`. To notify for only one cover, set
+`entity_id` to the wrapper in the trigger's event data. Add a **Create persistent
+notification** action or your phone's notification action.
+
+Each blocked movement attempt emits its own event. The event data includes
+`entity_id`, `action`, `requested_position` (when known), and `reason`.
+For example, a rejected Close reports `action: close_cover`,
+`requested_position: 0`, and `reason: rejected`. Clamping and source dispatch
+failures do not emit this event. Home Assistant can discard requests to
+unavailable entities before the wrapper receives them.

@@ -510,3 +510,38 @@ async def test_unload_cancels_pending_policy_swap(hass, configured, monkeypatch)
         await cancelled.wait()
     await hass.async_block_till_done()
     assert hass.states.get(WRAPPER).state == "unavailable"
+
+
+async def test_blocked_command_events_include_repeated_attempts(
+    hass, configured, source_dispatch
+):
+    entry, calls = configured
+    await source_dispatch()
+    await rule(hass, entry, "Window", 40, 100, [window()])
+    events = []
+    hass.bus.async_listen("protected_cover_command_blocked", events.append)
+
+    await command(hass, "close_cover")
+    assert not events
+
+    hass.config_entries.async_update_entry(
+        entry, data=entry.data | {"violation_behavior": "reject"}
+    )
+    await hass.async_block_till_done()
+    for action in ("close_cover", "close_cover", "toggle"):
+        context = Context()
+        with pytest.raises(HomeAssistantError):
+            await command(hass, action, context=context)
+        await hass.async_block_till_done()
+        assert events[-1].context.id == context.id
+
+    assert [event.data for event in events] == [
+        {
+            "entity_id": WRAPPER,
+            "action": action,
+            "requested_position": 0,
+            "reason": "rejected",
+        }
+        for action in ("close_cover", "close_cover", "toggle")
+    ]
+    assert len(calls) == 1
