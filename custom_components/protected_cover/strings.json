@@ -1,0 +1,129 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up ha-safe-cover",
+        "description": "Select reactive enforcement only after verifying that your source reports opening, closing and stationary states reliably and stops on command. Corrective mode can initiate movement when restrictions change.",
+        "data": {
+          "name": "Name",
+          "source": "Source cover",
+          "violation_behavior": "Out-of-range requests",
+          "enforcement_mode": "Enforcement mode",
+          "failure_policy": "Condition failure policy"
+        }
+      },
+      "reconfigure": {
+        "title": "Edit protected cover",
+        "description": "Select reactive enforcement only after verifying that your source reports opening, closing and stationary states reliably and stops on command. Corrective mode can initiate movement when restrictions change.",
+        "data": {
+          "name": "Name",
+          "source": "Source cover",
+          "violation_behavior": "Out-of-range requests",
+          "enforcement_mode": "Enforcement mode",
+          "failure_policy": "Condition failure policy"
+        }
+      }
+    },
+    "error": {
+      "invalid_source": "The source must be a registered cover with native position control.",
+      "reactive_source": "Reactive modes require Stop and usable motion feedback.",
+      "duplicate_source": "Another entry already wraps this source.",
+      "unsupported_condition": "This condition cannot be tracked in the selected mode."
+    }
+  },
+  "config_subentries": {
+    "restriction": {
+      "title": "Restriction",
+      "step": {
+        "user": {
+          "title": "Add restriction",
+          "description": "When these conditions match, only positions within the inclusive interval are allowed.",
+          "data": {
+            "name": "Name",
+            "enabled": "Enabled",
+            "min_position": "Minimum position",
+            "max_position": "Maximum position",
+            "conditions": "Conditions"
+          }
+        },
+        "reconfigure": {
+          "title": "Edit restriction",
+          "description": "When these conditions match, only positions within the inclusive interval are allowed.",
+          "data": {
+            "name": "Name",
+            "enabled": "Enabled",
+            "min_position": "Minimum position",
+            "max_position": "Maximum position",
+            "conditions": "Conditions"
+          }
+        }
+      },
+      "error": {
+        "unsupported_condition": "This condition cannot be tracked in the selected mode.",
+        "invalid_position": "Use whole positions from 0 to 100.",
+        "invalid_bounds": "The minimum must be at most the maximum.",
+        "empty_conditions": "Add at least one condition.",
+        "invalid_conditions": "Home Assistant could not validate the conditions."
+      },
+      "initiate_flow": {
+        "user": "Add restriction"
+      }
+    }
+  },
+  "selector": {
+    "violation_behavior": {
+      "options": {
+        "clamp": "Clamp",
+        "reject": "Reject"
+      }
+    },
+    "enforcement_mode": {
+      "options": {
+        "passive": "Passive",
+        "stop": "Stop incompatible motion",
+        "corrective": "Stop and correct position"
+      }
+    },
+    "failure_policy": {
+      "options": {
+        "fail_closed": "Block positioning",
+        "activate_restriction": "Activate affected restrictions"
+      }
+    }
+  },
+  "exceptions": {
+    "conflicted": {
+      "message": "The restriction ranges conflict."
+    },
+    "indeterminate": {
+      "message": "A condition input could not be evaluated."
+    },
+    "rejected": {
+      "message": "The requested position is outside the permitted range."
+    },
+    "configuration_pending": {
+      "message": "A valid configuration is pending."
+    },
+    "source_unavailable": {
+      "message": "The source cannot accept position requests."
+    },
+    "enforcement_degraded": {
+      "message": "Reactive enforcement is degraded."
+    },
+    "stop_unavailable": {
+      "message": "Stop is unavailable for the source."
+    },
+    "source_failure": {
+      "message": "The source did not complete the command successfully."
+    },
+    "superseded": {
+      "message": "A newer request or configuration superseded this movement."
+    },
+    "unknown_direction": {
+      "message": "Toggle direction is unknown."
+    },
+    "invalid_position": {
+      "message": "Use a whole position from 0 to 100."
+    }
+  }
+}

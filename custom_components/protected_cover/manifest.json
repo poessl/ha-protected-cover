@@ -1,0 +1,10 @@
+{
+  "domain": "protected_cover",
+  "name": "ha-safe-cover",
+  "codeowners": [],
+  "config_flow": true,
+  "dependencies": ["cover"],
+  "integration_type": "helper",
+  "iot_class": "local_push",
+  "version": "0.1.0"
+}

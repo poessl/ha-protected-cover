@@ -1,0 +1,129 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "ha-safe-cover einrichten",
+        "description": "Wähle einen reaktiven Modus erst, nachdem du geprüft hast, dass die Quelle Öffnen, Schließen und Stillstand zuverlässig meldet und auf Stopp reagiert. Der Korrekturmodus kann bei geänderten Einschränkungen eine Bewegung auslösen.",
+        "data": {
+          "name": "Name",
+          "source": "Quellabdeckung",
+          "violation_behavior": "Anfragen außerhalb des Bereichs",
+          "enforcement_mode": "Durchsetzungsmodus",
+          "failure_policy": "Verhalten bei Bedingungsfehlern"
+        }
+      },
+      "reconfigure": {
+        "title": "Geschützte Abdeckung bearbeiten",
+        "description": "Wähle einen reaktiven Modus erst, nachdem du geprüft hast, dass die Quelle Öffnen, Schließen und Stillstand zuverlässig meldet und auf Stopp reagiert. Der Korrekturmodus kann bei geänderten Einschränkungen eine Bewegung auslösen.",
+        "data": {
+          "name": "Name",
+          "source": "Quellabdeckung",
+          "violation_behavior": "Anfragen außerhalb des Bereichs",
+          "enforcement_mode": "Durchsetzungsmodus",
+          "failure_policy": "Verhalten bei Bedingungsfehlern"
+        }
+      }
+    },
+    "error": {
+      "invalid_source": "Die Quelle muss eine registrierte Abdeckung mit nativer Positionssteuerung sein.",
+      "reactive_source": "Reaktive Modi erfordern Stopp und zuverlässige Bewegungsrückmeldungen.",
+      "duplicate_source": "Ein anderer Eintrag verwendet diese Quelle bereits.",
+      "unsupported_condition": "Diese Bedingung lässt sich im gewählten Modus nicht überwachen."
+    }
+  },
+  "config_subentries": {
+    "restriction": {
+      "title": "Einschränkung",
+      "step": {
+        "user": {
+          "title": "Einschränkung hinzufügen",
+          "description": "Wenn diese Bedingungen zutreffen, sind nur Positionen innerhalb des Bereichs einschließlich seiner Grenzen zulässig.",
+          "data": {
+            "name": "Name",
+            "enabled": "Aktiviert",
+            "min_position": "Mindestposition",
+            "max_position": "Höchstposition",
+            "conditions": "Bedingungen"
+          }
+        },
+        "reconfigure": {
+          "title": "Einschränkung bearbeiten",
+          "description": "Wenn diese Bedingungen zutreffen, sind nur Positionen innerhalb des Bereichs einschließlich seiner Grenzen zulässig.",
+          "data": {
+            "name": "Name",
+            "enabled": "Aktiviert",
+            "min_position": "Mindestposition",
+            "max_position": "Höchstposition",
+            "conditions": "Bedingungen"
+          }
+        }
+      },
+      "error": {
+        "unsupported_condition": "Diese Bedingung lässt sich im gewählten Modus nicht überwachen.",
+        "invalid_position": "Verwende ganze Positionen von 0 bis 100.",
+        "invalid_bounds": "Die Mindestposition darf die Höchstposition nicht überschreiten.",
+        "empty_conditions": "Füge mindestens eine Bedingung hinzu.",
+        "invalid_conditions": "Home Assistant konnte die Bedingungen nicht prüfen."
+      },
+      "initiate_flow": {
+        "user": "Einschränkung hinzufügen"
+      }
+    }
+  },
+  "selector": {
+    "violation_behavior": {
+      "options": {
+        "clamp": "Auf Grenze begrenzen",
+        "reject": "Ablehnen"
+      }
+    },
+    "enforcement_mode": {
+      "options": {
+        "passive": "Passiv",
+        "stop": "Unzulässige Bewegung stoppen",
+        "corrective": "Stoppen und Position korrigieren"
+      }
+    },
+    "failure_policy": {
+      "options": {
+        "fail_closed": "Positionierung sperren",
+        "activate_restriction": "Betroffene Einschränkungen aktivieren"
+      }
+    }
+  },
+  "exceptions": {
+    "conflicted": {
+      "message": "Die Bereiche der Einschränkungen überschneiden sich nicht."
+    },
+    "indeterminate": {
+      "message": "Ein Eingang einer Bedingung konnte nicht ausgewertet werden."
+    },
+    "rejected": {
+      "message": "Die angeforderte Position liegt außerhalb des zulässigen Bereichs."
+    },
+    "configuration_pending": {
+      "message": "Eine gültige Konfiguration steht noch aus."
+    },
+    "source_unavailable": {
+      "message": "Die Quelle kann keine Positionsanfragen annehmen."
+    },
+    "enforcement_degraded": {
+      "message": "Die reaktive Durchsetzung ist eingeschränkt."
+    },
+    "stop_unavailable": {
+      "message": "Stopp ist für die Quelle nicht verfügbar."
+    },
+    "source_failure": {
+      "message": "Die Quelle konnte den Befehl nicht erfolgreich abschließen."
+    },
+    "superseded": {
+      "message": "Eine neuere Anfrage oder Konfiguration hat diese Bewegung ersetzt."
+    },
+    "unknown_direction": {
+      "message": "Die Richtung beim Umschalten ist unbekannt."
+    },
+    "invalid_position": {
+      "message": "Verwende eine ganze Position von 0 bis 100."
+    }
+  }
+}
