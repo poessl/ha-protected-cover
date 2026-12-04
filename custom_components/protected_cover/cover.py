@@ -108,6 +108,7 @@ class ProtectedCover(CoverEntity):
             "protected_cover_command_blocked",
             {
                 "entity_id": self.entity_id,
+                "source_entity_id": self.runtime.source.entity_id,
                 "action": action,
                 "requested_position": target,
                 "reason": reason,

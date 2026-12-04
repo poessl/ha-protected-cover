@@ -60,7 +60,8 @@ In the automation editor, add an **Event** trigger for
 notification** action or your phone's notification action.
 
 Each blocked movement attempt emits its own event. The event data includes
-`entity_id`, `action`, `requested_position` (when known), and `reason`.
+`entity_id` for the wrapper, `source_entity_id` for the original cover (null
+when unresolved), `action`, `requested_position` (when known), and `reason`.
 For example, a rejected Close reports `action: close_cover`,
 `requested_position: 0`, and `reason: rejected`. Clamping and source dispatch
 failures do not emit this event. Home Assistant can discard requests to

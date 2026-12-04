@@ -538,6 +538,7 @@ async def test_blocked_command_events_include_repeated_attempts(
     assert [event.data for event in events] == [
         {
             "entity_id": WRAPPER,
+            "source_entity_id": SOURCE,
             "action": action,
             "requested_position": 0,
             "reason": "rejected",
