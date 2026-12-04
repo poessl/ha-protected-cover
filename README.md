@@ -2,6 +2,9 @@
 
 ha-safe-cover wraps a Home Assistant cover and limits the positions requested through the wrapper. It uses standard cover actions and the native condition editor. Tested with Home Assistant Core **2026.12.0**.
 
+> **Project status**
+> This is a personal hobby project under active development. AI generated parts of the code, tests, and documentation. Verify the behavior with your own setup before relying on it, and use independent hardware safeguards wherever unexpected movement could cause harm.
+
 Install `custom_components/protected_cover` into your HA configuration directory under `custom_components`, then restart HA. When distributed from a Git repository, add its URL to HACS as a custom repository of type **Integration**. HACS installs the same component directory. To roll back, back up your HA configuration, restore the previous component version, and restart HA.
 
 In **Settings → Devices & services → Helpers**, create a **ha-safe-cover** helper with a registered source that supports native set-position. Open the [integration detail page](http://my.home-assistant.io/redirect/integration/?domain=protected_cover) or navigate to `/config/integrations/integration/protected_cover`. Use the entry menu to add a restriction. Use the restriction's menu to edit, disable or delete it. The parent **Reconfigure** menu changes source and policy settings while preserving the wrapper entity ID.
@@ -10,7 +13,21 @@ Point dashboards, automations, scripts and voice exposure at the wrapper. Remove
 
 ## Configuration behavior
 
-Positions are inclusive from 0 (closed) to 100 (open). The allowed range intersects all active restrictions. Clamp sends the closest allowed target. Reject reports an error without sending movement. Empty intersections always block movement. A condition evaluation failure either blocks movement or adds the failed restriction to the intersection. Stop bypasses the policy when the source reports it can receive Stop.
+| Configuration label | What it means |
+| --- | --- |
+| **Name** | The display name of the new wrapper. Point your automations and dashboards at this entity. |
+| **Source cover** | The existing cover that reports position and receives movement requests. It must support setting an exact position. |
+| **Out-of-range requests → Clamp** | Move to the nearest allowed position. If the range is 40–70%, an Open request becomes 70%. |
+| **Out-of-range requests → Reject** | Decline a request outside the allowed range and leave the cover where it is. |
+| **Enforcement mode → Passive** | Apply restrictions whenever a command reaches the wrapper. An already moving cover continues when a condition changes. |
+| **Enforcement mode → Stop incompatible motion** | Watch condition and motion changes and issue Stop when ongoing motion is incompatible with the current restrictions. |
+| **Enforcement mode → Stop and correct position** | Apply the same Stop behavior. Once stationary, a cover outside a valid range can move to the nearest allowed position without another user command. |
+| **Condition failure policy → Block positioning** | Block movement if any enabled restriction cannot be evaluated, for example when its sensor is unavailable. |
+| **Condition failure policy → Activate affected restrictions** | Apply the limits of each restriction whose condition cannot be evaluated. Other restrictions are evaluated normally. |
+
+Each restriction has a **Name**, an **Enabled** switch, **Minimum position** and **Maximum position** boundaries, and a **Conditions** list. Disabled restrictions are ignored. Conditions determine when a restriction applies. Entries in the list must all match unless you put alternatives in an **Or** group.
+
+Positions run from 0% fully closed to 100% fully open. Both boundaries are inclusive. When several restrictions apply, the cover must satisfy all of them. A **conflict** means their ranges do not overlap, which blocks movement. An **indeterminate** condition means Home Assistant could not determine whether it matched. The condition failure policy handles that separately. Stop remains available when the source reports it can receive Stop.
 
 | Restriction | Condition | Allowed range |
 | --- | --- | --- |
@@ -20,7 +37,7 @@ Positions are inclusive from 0 (closed) to 100 (open). The allowed range interse
 
 Window and wind together allow 40–70. The default clamp policy opens to 70, closes to 40 and forwards a target of 55. Adding terrace while wind is active blocks movement. The built-in toggle reverses the most recently reported direction at partial positions and requests Stop during motion when supported.
 
-Passive mode gates commands only. Stop mode also responds to changes in tracked conditions and motion. Corrective mode can initiate movement to the closest allowed boundary once stationary feedback is available. Enable reactive modes only after verifying that your source reports motion reliably and stops on command. Correction requires a known position and healthy rule inputs. A user Stop suppresses correction until an explicit movement request or a policy transition. See the [condition support matrix](development/compatibility.md) for what can be tracked.
+Enable either reactive mode only after verifying that your source reports motion reliably and stops on command. Correction requires a known position and healthy rule inputs. A user Stop suppresses correction until an explicit movement request or a policy transition. See the [condition support matrix](development/compatibility.md) for what can be tracked.
 
 | State attribute | Meaning |
 | --- | --- |
@@ -34,7 +51,31 @@ Passive mode gates commands only. Stop mode also responds to changes in tracked 
 
 Download redacted diagnostics through the entry menu. If the source loses position control but still supports Stop, send Stop directly to the source because Home Assistant skips unavailable wrappers.
 
-## Development
+## Developer guide
+
+### How it works
+
+The code lives in `custom_components/protected_cover`. The config flow creates a wrapper per source and stores each restriction as a Home Assistant subentry. The wrapper receives ordinary cover actions and mirrors the source's feedback. The runtime evaluates conditions, intersects the permitted ranges, and serializes dispatches to the source. It also handles reactive Stop and correction. The backend policy lives in `protection.py`, dependency tracking in `conditions.py`, and the blocked-command event in `cover.py`.
+
+### Typical changes
+
+| Task | Where to work |
+| --- | --- |
+| Change range calculation or rejection behavior | Update `protection.py` and the policy tests. |
+| Add support for a condition type | Update `conditions.py`, cover missing input and recovery in tests, and update the compatibility matrix. |
+| Change a configuration field or label | Update `config_flow.py`, `strings.json`, and the English and German translations. Keep existing config entries readable. |
+| Change source dispatch, correction, or the event payload | Update `runtime.py` or `cover.py` and add a regression case using the simulator or integration tests. |
+| Update the supported Home Assistant version | Keep the CI fixture provider, Compose image, HACS minimum, and compatibility log aligned with the verified versions. |
+
+Use `uv sync --locked` to install development dependencies. The regular CI checks run Ruff, mypy, and the Python and browser suites. Use Conventional Commits and describe user-visible changes in the subject, since that text feeds the release notes.
+
+### Cut a release
+
+1. Update the version in the integration manifest and `pyproject.toml`, and keep the lockfile current. Review `hacs.json` if the minimum supported Home Assistant version changes.
+2. Run **Release changelog** from GitHub Actions on the release branch. Review the Markdown in the job summary or download the `release-notes` artifact. git-cliff groups user-visible Conventional Commits and omits routine maintenance entries. [git-cliff GitHub integration](https://git-cliff.org/docs/integration/github/)
+3. When ready to publish, create and push a stable tag matching the manifest, for example `v0.1.0` for `0.1.0`. The **Build and publish HACS release** workflow packages the integration as `protected_cover.zip` and publishes it as a GitHub Release with notes for that tag. HACS uses that asset and shows the release notes to users. [HACS integration packaging](https://www.hacs.dev/docs/publish/integration/)
+
+### Run the local simulator
 
 ```sh
 docker compose config -q
@@ -66,3 +107,66 @@ For example, a rejected Close reports `action: close_cover`,
 `requested_position: 0`, and `reason: rejected`. Clamping and source dispatch
 failures do not emit this event. Home Assistant can discard requests to
 unavailable entities before the wrapper receives them.
+
+### Example with a phone notification and an explicit bypass
+
+Create an automation under **Settings → Automations & scenes**. Open its code editor from the three-dot menu and paste the JSON below directly into the UI. Replace the fictitious `notify.mobile_app_example_phone` with your phone's Companion app action.
+
+The notification uses the wrapper's friendly name. Every cover uses the group `ha-safe-cover`, and each wrapper has its own tag. A new notification for the patio cover replaces the previous patio notification while leaving other covers' notifications in place. [Companion app notification grouping and replacement](https://companion.home-assistant.io/docs/notifications/notifications-basic/)
+
+**Move original cover anyway** deliberately bypasses the wrapper's command policy. It sends the original requested position to the source cover identified by `source_entity_id`. The button is offered only when the event supplies a source and an exact position. It expires after five minutes, and each notification has its own action ID. Send this action only to a device whose users should be able to override the cover limits. Reactive enforcement can still respond to the source's motion. [Companion app actionable notifications](https://companion.home-assistant.io/docs/notifications/actionable-notifications/)
+
+```json
+{
+  "alias": "Notify when a protected cover is blocked",
+  "mode": "parallel",
+  "max": 20,
+  "triggers": [
+    {"trigger": "event", "event_type": "protected_cover_command_blocked"}
+  ],
+  "actions": [
+    {
+      "variables": {
+        "wrapper": "{{ trigger.event.data.entity_id }}",
+        "source": "{{ trigger.event.data.source_entity_id }}",
+        "requested": "{{ trigger.event.data.requested_position }}",
+        "override_button": "{{ 'HA_SAFE_COVER_OVERRIDE_' ~ context.id }}"
+      }
+    },
+    {
+      "variables": {
+        "can_override": "{{ source is string and source.startswith('cover.') and source != wrapper and requested is number and 0 <= requested <= 100 }}"
+      }
+    },
+    {
+      "action": "notify.mobile_app_example_phone",
+      "data": {
+        "title": "Protected cover blocked",
+        "message": "{{ state_attr(wrapper, 'friendly_name') or wrapper }} is blocked ({{ trigger.event.data.reason | replace('_', ' ') }}).",
+        "data": {
+          "group": "ha-safe-cover",
+          "tag": "{{ 'ha-safe-cover-' ~ wrapper }}",
+          "actions": "{{ [{'action': override_button, 'title': 'Move original cover anyway'}] if can_override else [] }}"
+        }
+      }
+    },
+    {"condition": "template", "value_template": "{{ can_override }}"},
+    {
+      "wait_for_trigger": [
+        {
+          "trigger": "event",
+          "event_type": "mobile_app_notification_action",
+          "event_data": {"action": "{{ override_button }}"}
+        }
+      ],
+      "timeout": "00:05:00",
+      "continue_on_timeout": false
+    },
+    {
+      "action": "cover.set_cover_position",
+      "target": {"entity_id": "{{ source }}"},
+      "data": {"position": "{{ requested }}"}
+    }
+  ]
+}
+```
