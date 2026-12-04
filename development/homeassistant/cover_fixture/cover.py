@@ -6,8 +6,10 @@ from homeassistant.components.cover import CoverEntity, CoverEntityFeature
 from homeassistant.core import callback
 from homeassistant.helpers.event import async_track_state_change_event
 
+from .button import RESET_EVENT
 
-async def async_setup_platform(hass, config, async_add_entities, discovery_info=None):
+
+async def async_setup_entry(hass, entry, async_add_entities):
     """Add independent sources with varying capabilities."""
     async_add_entities(
         [
@@ -38,13 +40,13 @@ class FixtureCover(CoverEntity):
     @property
     def available(self):
         return not self.delayed or not self.hass.states.is_state(
-            "input_select.fixture_feedback", "unavailable"
+            "select.fixture_feedback", "unavailable"
         )
 
     @property
     def current_cover_position(self):
         if self.delayed and self.hass.states.is_state(
-            "input_select.fixture_feedback", "unknown_position"
+            "select.fixture_feedback", "unknown_position"
         ):
             return None
         return self.actual
@@ -58,18 +60,23 @@ class FixtureCover(CoverEntity):
             self.async_on_remove(
                 async_track_state_change_event(
                     self.hass,
-                    ("input_button.fixture_reset", "input_select.fixture_feedback"),
-                    self.control_changed,
+                    ["select.fixture_feedback"],
+                    self.feedback_changed,
                 )
             )
 
+            self.async_on_remove(self.hass.bus.async_listen(RESET_EVENT, self.reset))
+
     @callback
-    def control_changed(self, event):
-        if event.data["entity_id"] == "input_button.fixture_reset":
-            self.cancel_motion()
-            self.actual = self.target = int(
-                float(self.hass.states.get("input_number.fixture_start").state)
-            )
+    def feedback_changed(self, event):
+        self.async_write_ha_state()
+
+    @callback
+    def reset(self, event):
+        self.cancel_motion()
+        self.actual = self.target = int(
+            float(self.hass.states.get("number.fixture_start").state)
+        )
         self.async_write_ha_state()
 
     @property
@@ -108,7 +115,7 @@ class FixtureCover(CoverEntity):
 
     async def travel(self):
         while self.actual != self.target:
-            delay = self.hass.states.get("input_number.fixture_report_delay")
+            delay = self.hass.states.get("number.fixture_report_delay")
             await asyncio.sleep(float(delay.state) if delay else self.delay)
             self.actual += max(-5, min(5, self.target - self.actual))
             self.async_write_ha_state()

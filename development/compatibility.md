@@ -24,3 +24,9 @@ Verified in Compose with Core **2026.12.0**, bundled frontend **20261125.4** and
 | State duration, templates, time, sun, device and other integration conditions | Native selector and validation where the condition is available. May be rejected if HA compilation fails or selector data cannot be stored as JSON. | Indeterminate in passive mode | Unsupported in reactive modes |
 
 There is no polling fallback. Condition entity IDs follow native stored condition syntax. After renaming a condition input, verify its rule configuration. Source registry renames are tracked independently.
+
+## Release verification
+
+The UI-only fixture and protected cover are configured through Core's config-entry flows. Compose starts with an empty writable configuration directory. The browser suite uses the native graphical state selector to store and reconfigure both permitted window states, opens a stored nested OR in the graphical editor, deletes a restriction in the integration page and checks the remaining policy after a container restart. Source-command checks cover clamp, conflict, unavailable dependencies, Stop and corrective recovery.
+
+The release check should compare the pinned minimum against the latest stable Core and run the compatibility browser suite on both when they differ. Add the final repository documentation URL to the manifest when the release destination is known. The hassfest workflow uses the GitHub repository URL during checkout validation.

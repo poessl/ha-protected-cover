@@ -37,14 +37,17 @@ Download redacted diagnostics through the entry menu. If the source loses positi
 ## Development
 
 ```sh
-./development/seed.sh
 docker compose config -q
 docker compose up -d
 docker compose logs -f homeassistant
 ```
 
-Open [the local test instance](http://127.0.0.1:8123) and finish onboarding. Use the **Safe cover fixture** dashboard to control the input entities and source feedback. The delayed cover reports five-point travel increments and cancels outstanding progression on Stop. The instant cover and no-Stop cover have independent state. Listen for `cover_fixture_command` in Developer Tools to see source dispatches.
+Open [the local test instance](http://127.0.0.1:8123) and finish onboarding. In **Settings → Devices & services → Add integration**, add **Safe cover fixture**. Home Assistant creates the simulated covers and controls from that config entry. Add a **ha-safe-cover** helper on the Helpers tab and select **Fixture Delayed**.
+
+The browser suite creates a **Safe cover demo** dashboard in Home Assistant's UI-managed storage. To set up the demo manually, add an Entities card in the dashboard editor with the wrapper, **Fixture Window**, **Fixture Wind**, **Fixture Wind offline**, both **Fixture Terrace** switches, **Fixture Feedback**, **Fixture Start**, **Fixture Report delay**, and **Fixture reset**. Use **Fixture Start** and **Fixture reset** to restore a known position. The delayed cover reports five-point travel increments and stops progression on Stop. The instant cover and no-Stop cover have independent state. Listen for `cover_fixture_command` in Developer Tools to see source dispatches.
+
+All Home Assistant setup uses native UI forms. Compose mounts the integration and fixture and starts Home Assistant with a writable data directory. Home Assistant generates its own default startup files on first boot.
 
 To run the example, configure the three restrictions from the table. Set the window to tilted and wind to 60, then exercise Open, Close and target 55. Turn the terrace sensor on to create a conflict. Clear the terrace conflict, mark the window unavailable, then recover it. To test reactivity, start with window closed and wind below 50. Close the delayed cover and change the window to open while the cover is closing below 40. Compare passive operation, reactive Stop and corrective recovery to 40. Restart with `docker compose restart homeassistant` and verify the same wrapper and rule entries remain.
 
-Run the Python suite with `uv run --locked pytest --cov`. For the browser smoke, install Chromium with `uv run --locked playwright install chromium` and run `uv run --locked python development/browser/smoke.py` against a fresh disposable Compose instance. Failures save a trace under `test-results/`. For a reset, run `docker compose down`, move `work/ha-config` to a backup location, run the seed script, and start Compose again.
+Run the Python suite with `uv run --locked pytest --cov`. For the browser smoke, install Chromium with `uv run --locked playwright install chromium` and run `uv run --locked python development/browser/smoke.py` against a fresh disposable Compose instance. Failures save a trace under `test-results/`. To test in parallel with a local instance, set `COMPOSE_PROJECT_NAME`, `HA_PORT`, `HA_CONFIG_DIR`, and `HA_URL` to an isolated project, port, writable host directory, and matching URL. To reset the default instance, run `docker compose down`, move `work/ha-config` to a backup location, and start Compose again.

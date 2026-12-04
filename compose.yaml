@@ -4,7 +4,7 @@ services:
     ports:
       - "127.0.0.1:${HA_PORT:-8123}:8123"
     volumes:
-      - ./work/ha-config:/config
+      - ${HA_CONFIG_DIR:-./work/ha-config}:/config
       - ./custom_components/protected_cover:/config/custom_components/protected_cover:ro
       - ./development/homeassistant/cover_fixture:/config/custom_components/cover_fixture:ro
     environment:
