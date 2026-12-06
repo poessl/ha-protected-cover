@@ -43,9 +43,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - name: Set documentation URL for validation
-        run: |
-          manifest=custom_components/protected_cover/manifest.json
-          jq --arg docs "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"             '{domain, name, codeowners, config_flow, dependencies, documentation: $docs, integration_type, iot_class, version}'             "$manifest" > "$manifest.tmp"
-          mv "$manifest.tmp" "$manifest"
       - uses: home-assistant/actions/hassfest@master
