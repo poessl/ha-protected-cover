@@ -1,9 +1,9 @@
 {
   "domain": "protected_cover",
   "name": "ha-safe-cover",
+  "after_dependencies": ["frontend", "http"],
   "codeowners": [],
   "config_flow": true,
-  "after_dependencies": ["frontend"],
   "dependencies": ["cover"],
   "documentation": "https://github.com/poessl/ha-safe-cover",
   "integration_type": "device",
