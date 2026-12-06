@@ -3,6 +3,7 @@
   "name": "ha-safe-cover",
   "codeowners": [],
   "config_flow": true,
+  "after_dependencies": ["frontend"],
   "dependencies": ["cover"],
   "documentation": "https://github.com/poessl/ha-safe-cover",
   "integration_type": "device",

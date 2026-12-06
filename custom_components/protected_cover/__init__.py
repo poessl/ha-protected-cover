@@ -9,6 +9,14 @@ from .runtime import Runtime
 type ProtectedEntry = ConfigEntry[Runtime]
 
 
+async def async_setup(hass: HomeAssistant, config: dict) -> bool:
+    if "frontend" in hass.config.components:
+        from .frontend import async_setup as setup_frontend
+
+        await setup_frontend(hass)
+    return True
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ProtectedEntry) -> bool:
     runtime = entry.runtime_data = Runtime(hass, entry)
     entry.async_on_unload(runtime.close)

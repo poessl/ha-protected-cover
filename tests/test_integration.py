@@ -567,6 +567,7 @@ async def test_blocked_command_events_include_repeated_attempts(
             "requested_position": 0,
             "applied_position": None,
             "reason": "rejected",
+            "active_restrictions": ["Window"],
         }
         for action in ("close_cover", "close_cover", "toggle")
     ]

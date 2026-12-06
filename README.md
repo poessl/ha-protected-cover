@@ -134,6 +134,13 @@ Run the Python suite with `uv run --locked pytest --cov`. For the browser smoke,
 
 ## Notifications for blocked commands
 
+When you operate a protected cover in Home Assistant's UI, a clamped move shows
+a temporary toast with the requested position, permitted position, and active
+restrictions. The toast appears in the visible browser tab that sent the cover
+action. Rejected requests use Home Assistant's existing error feedback. Reload
+open browser tabs after installing or updating the integration to load the toast
+module.
+
 To get a notification when the wrapper blocks a move, add an **Event** trigger for
 `protected_cover_command_blocked` in the automation editor. To watch just one
 cover, set `entity_id` in the trigger's event data to that wrapper's entity ID.

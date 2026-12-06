@@ -125,6 +125,11 @@ class ProtectedCover(CoverEntity):
                 "requested_position": target,
                 "applied_position": applied_position,
                 "reason": reason,
+                "active_restrictions": [
+                    rule.name
+                    for rule in self.runtime.rules
+                    if rule.id in self.runtime.policy.active
+                ],
             },
             context=context,
         )

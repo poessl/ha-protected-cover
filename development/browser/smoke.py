@@ -407,6 +407,48 @@ def configure_demo_dashboard(page):
     page.get_by_text("Fixture Report delay", exact=False).last.wait_for()
 
 
+def clamp_toast(page, api):
+    service(api, "number.set_value", "number.fixture_wind", value=0)
+    service(api, "switch.turn_off", "switch.fixture_terrace_door")
+    service(api, "switch.turn_off", "switch.fixture_terrace_occupied")
+    service(api, "select.select_option", "select.fixture_window", option="tilted")
+    wait_state(api, WRAPPER, range_is(40, 100))
+    page.evaluate("""() => {
+        window.clampToasts = [];
+        document.querySelector("home-assistant").addEventListener("hass-notification", (event) => {
+            if (event.detail.message.includes("limited to")) window.clampToasts.push(event.detail.message);
+        });
+    }""")
+    page.get_by_text("Browser Safe", exact=True).click()
+    close = page.locator("ha-more-info-dialog").get_by_role(
+        "button", name="Close cover", exact=True
+    )
+    close.click()
+    page.locator("ha-toast").get_by_text(
+        "Browser Safe: requested 0%, limited to 40% (Window).", exact=True
+    ).first.wait_for()
+    page.wait_for_function("window.clampToasts.length === 1")
+    wait_state(api, SOURCE, lambda state: state["attributes"]["current_position"] == 40)
+    close.click()
+    page.wait_for_function("window.clampToasts.length === 2")
+
+    # A request from another client must not add feedback to this browser.
+    service(api, "cover.close_cover", WRAPPER)
+    assert page.evaluate("window.clampToasts.length") == 2
+    page.locator("ha-more-info-dialog").get_by_role(
+        "button", name="Close", exact=True
+    ).click()
+    # Without a fresh user gesture, a frontend service call also stays quiet.
+    page.wait_for_function("document.visibilityState === 'visible'")
+    page.wait_for_timeout(1600)
+    page.evaluate("""async () => {
+        await document.querySelector("home-assistant").hass.callService(
+            "cover", "close_cover", {entity_id: "cover.browser_safe"}
+        );
+    }""")
+    assert page.evaluate("window.clampToasts.length") == 2
+
+
 def main():
     with sync_playwright() as playwright:
         api = playwright.request.new_context(base_url=BASE)
@@ -429,6 +471,7 @@ def main():
         try:
             scenarios(page, api)
             configure_demo_dashboard(page)
+            clamp_toast(page, api)
             print("Home Assistant browser scenarios passed")
         except Exception:
             Path("test-results").mkdir(exist_ok=True)
