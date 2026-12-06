@@ -15,8 +15,10 @@
 - Name the HACS release asset ha-safe-cover
 - Add documentation URL to the HACS manifest
 - Load the Home Assistant pytest plugin before RESPX
+- Add the HACS issue tracker URL
 
 ### Documentation
 
 - Explain cover configuration, notifications, and development
 - Clarify HACS validation and cover rejection behavior
+- Add HACS installation badges
