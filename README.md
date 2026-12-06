@@ -24,11 +24,11 @@ To roll back, back up your Home Assistant configuration, restore the previous ve
 
 ## Set up your cover
 
-1. In **Settings → Devices & services → Helpers**, add a **ha-safe-cover** helper. Choose a registered cover that supports setting an exact position.
-2. Open the integration page at `/config/integrations/integration/protected_cover` and use the helper's entry menu to add a restriction. Use the restriction's own menu to edit, disable, or delete it. [Open ha-safe-cover in Home Assistant](http://my.home-assistant.io/redirect/integration/?domain=protected_cover)
+1. In **Settings → Devices & services → Add integration**, select **ha-safe-cover**. Name the protected cover and choose a registered cover that supports setting an exact position. Home Assistant creates a device with its own `cover` entity.
+2. Open the ha-safe-cover integration page and use the cover's entry to add a restriction. Use the restriction's own menu to edit, disable, or delete it. [Open ha-safe-cover in Home Assistant](http://my.home-assistant.io/redirect/integration/?domain=protected_cover)
 3. Use the new cover entity in your dashboards, automations, scripts, and voice controls. Remove the original cover from everyday controls where appropriate.
 
-Use **Reconfigure** on the helper to change the source cover or policies and keep the same wrapper entity ID.
+Use **Reconfigure** on the integration entry to change the source cover or policies and keep the same protected cover entity ID.
 
 Commands sent to the original cover, including through other integrations, bypass these limits. Physical controls can also bypass them. How quickly the cover reports its position and stops depends on the device.
 
@@ -122,7 +122,7 @@ docker compose up -d
 docker compose logs -f homeassistant
 ```
 
-Open [the local test instance](http://127.0.0.1:8123) and finish onboarding. In **Settings → Devices & services → Add integration**, add **Safe cover fixture**. Home Assistant creates the simulated covers and controls from that config entry. Add a **ha-safe-cover** helper on the Helpers tab and select **Fixture Delayed**.
+Open the local test instance and finish onboarding. In **Settings → Devices & services → Add integration**, add **Safe cover fixture**. Home Assistant creates the simulated covers and controls. Then add **ha-safe-cover** from the same menu and select **Fixture Delayed**. [Local test instance](http://127.0.0.1:8123)
 
 The browser suite creates a **Safe cover demo** dashboard in Home Assistant's UI-managed storage. To set up the demo manually, add an Entities card in the dashboard editor with the wrapper, **Fixture Window**, **Fixture Wind**, **Fixture Wind offline**, both **Fixture Terrace** switches, **Fixture Feedback**, **Fixture Start**, **Fixture Report delay**, and **Fixture reset**. Use **Fixture Start** and **Fixture reset** to restore a known position. The delayed cover reports five-point travel increments and stops progression on Stop. The instant cover and no-Stop cover have independent state. Listen for `cover_fixture_command` in Developer Tools to see source dispatches.
 

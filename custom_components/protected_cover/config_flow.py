@@ -13,6 +13,7 @@ from homeassistant.config_entries import (
     SubentryFlowResult,
 )
 from homeassistant.core import callback
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.selector import (
     BooleanSelector,
@@ -107,9 +108,15 @@ class ProtectedCoverFlow(ConfigFlow, domain=DOMAIN):
                     stored["source_entity_registry_id"] = chosen.id
                     await self.async_set_unique_id(chosen.id)
                     if entry:
-                        return self.async_update_and_abort(
+                        result = self.async_update_and_abort(
                             entry, title=data["name"], data=stored, unique_id=chosen.id
                         )
+                        devices = dr.async_get(self.hass)
+                        if device := devices.async_get_device_by_identifier(
+                            (DOMAIN, entry.entry_id), entry.entry_id
+                        ):
+                            devices.async_update_device(device.id, name=entry.title)
+                        return result
                     return self.async_create_entry(title=data["name"], data=stored)
         return self.async_show_form(
             step_id=step,

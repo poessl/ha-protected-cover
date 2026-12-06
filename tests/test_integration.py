@@ -5,6 +5,7 @@ from homeassistant.components.cover import CoverEntityFeature as Feature
 from homeassistant.config_entries import SOURCE_RECONFIGURE, SOURCE_USER
 from homeassistant.core import Context
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
 DOMAIN = "protected_cover"
@@ -118,7 +119,8 @@ def source_dispatch(hass):
 async def test_native_crud_and_services(hass, configured, source_dispatch):
     entry, calls = configured
     await source_dispatch()
-    identity = er.async_get(hass).async_get(WRAPPER).id
+    wrapper = er.async_get(hass).async_get(WRAPPER)
+    identity = wrapper.id
     window_rule = await rule(
         hass, entry, "Window", 40, 100, [{"condition": "or", "conditions": [window()]}]
     )
@@ -138,7 +140,13 @@ async def test_native_crud_and_services(hass, configured, source_dispatch):
     ctx = Context()
     await command(hass, "open_cover", context=ctx)
     await command(hass, "close_cover")
-    await command(hass, "set_cover_position", position=55)
+    await hass.services.async_call(
+        "cover",
+        "set_cover_position",
+        {"position": 55},
+        target={"device_id": wrapper.device_id},
+        blocking=True,
+    )
     assert [
         call.data["service_data"]["position"]
         for call in calls
@@ -329,7 +337,7 @@ async def test_user_stop_preempts_queued_motion(
     ]
 
 
-async def parent_flow(hass, source=SOURCE, mode="passive", entry=None):
+async def parent_flow(hass, source=SOURCE, mode="passive", entry=None, name="Safe"):
     context = {"source": SOURCE_USER}
     if entry:
         context = {"source": SOURCE_RECONFIGURE, "entry_id": entry.entry_id}
@@ -337,7 +345,7 @@ async def parent_flow(hass, source=SOURCE, mode="passive", entry=None):
     return await hass.config_entries.flow.async_configure(
         result["flow_id"],
         {
-            "name": "Safe",
+            "name": name,
             "source": source,
             "enforcement_mode": mode,
             "failure_policy": "fail_closed",
@@ -458,7 +466,9 @@ async def test_unavailable_source_can_be_explicitly_replaced(
     entry, _ = configured
     await source_dispatch()
     registry = er.async_get(hass)
-    wrapper_uuid = registry.async_get(WRAPPER).id
+    wrapper = registry.async_get(WRAPPER)
+    devices = dr.async_get(hass)
+    assert devices.async_get(wrapper.device_id).name == "Safe"
     registry.async_remove(SOURCE)
     await hass.async_block_till_done()
     assert hass.states.get(WRAPPER).state == "unavailable"
@@ -474,12 +484,15 @@ async def test_unavailable_source_can_be_explicitly_replaced(
             "device_class": "shade",
         },
     )
-    result = await parent_flow(hass, "cover.new", entry=entry)
+    result = await parent_flow(hass, "cover.new", entry=entry, name="New Safe")
     assert result["type"] == "abort"
     await hass.async_block_till_done()
     assert entry.runtime_data.source.entity_id == "cover.new"
     assert entry.data["source_entity_registry_id"] == replacement.id
-    assert registry.async_get(WRAPPER).id == wrapper_uuid
+    updated = registry.async_get(WRAPPER)
+    assert updated.id == wrapper.id
+    assert updated.device_id == wrapper.device_id
+    assert devices.async_get(updated.device_id).name == "New Safe"
     assert hass.states.get(WRAPPER).attributes["device_class"] == "shade"
 
 

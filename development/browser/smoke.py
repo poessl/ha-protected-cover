@@ -112,8 +112,10 @@ def add_rule(api, entry_id, name, low, high, conditions):
 
 
 def add_wrapper(page):
-    page.goto("/config/helpers/add?domain=protected_cover")
-    page.get_by_role("button", name="OK", exact=True).click()
+    page.goto("/config/integrations/dashboard")
+    page.get_by_role("button", name="Add integration", exact=True).click()
+    page.get_by_placeholder("Search all brands and integrations").fill("ha-safe-cover")
+    page.get_by_text("ha-safe-cover", exact=True).last.click()
     page.get_by_role("textbox", name="Name*").fill("Browser Safe")
     page.get_by_role("button", name="Source cover Select an entity *").click()
     page.get_by_text("Fixture Delayed", exact=True).last.click()
@@ -233,6 +235,8 @@ def scenarios(page, api):
     wait_state(api, SOURCE, lambda state: state["state"] == "open")
     add_wrapper(page)
     wait_state(api, WRAPPER, lambda state: state["state"] == "open")
+    page.goto("/config/devices/dashboard")
+    page.get_by_text("Browser Safe", exact=True).wait_for()
     add_window(page)
     page.goto(INTEGRATION)
     page.get_by_text("Window", exact=True).wait_for()

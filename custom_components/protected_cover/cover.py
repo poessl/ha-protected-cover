@@ -6,11 +6,13 @@ from homeassistant.components.cover import CoverDeviceClass, CoverEntity
 from homeassistant.components.cover import CoverEntityFeature as Feature
 from homeassistant.core import Context, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import ProtectedEntry
 from .protection import position
 from .runtime import Runtime, error
+from .source import DOMAIN
 
 
 async def async_setup_entry(
@@ -27,6 +29,11 @@ class ProtectedCover(CoverEntity):
     def __init__(self, runtime: Runtime) -> None:
         self.runtime = runtime
         self._attr_unique_id = runtime.entry.entry_id
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, runtime.entry.entry_id)},
+            name=runtime.entry.title,
+            entry_type=DeviceEntryType.SERVICE,
+        )
 
     @property
     def name(self) -> str:
