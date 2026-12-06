@@ -1,6 +1,6 @@
-# ha-safe-cover
+# Protected Cover
 
-[![HACS Custom](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=poessl&repository=ha-safe-cover&category=integration)
+[![HACS Custom](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=poessl&repository=ha-protected-cover&category=integration)
 
 > [!CAUTION]
 > **This is an AI first development, up to the point where i do not even look at the code...**
@@ -18,14 +18,14 @@ Tested with Home Assistant Core **2026.12.0**.
 - **Manual install.** Copy the repository's `custom_components/protected_cover` directory into `custom_components` in your Home Assistant configuration directory. Restart Home Assistant.
 - **HACS.** Once a GitHub release is available, use the button below to open this repository in HACS, then install it. You can also add the repository URL manually as a custom repository of type **Integration**.
 
-[![Add ha-safe-cover to HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=poessl&repository=ha-safe-cover&category=integration)
+[![Add Protected Cover to HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=poessl&repository=ha-protected-cover&category=integration)
 
 To roll back, back up your Home Assistant configuration, restore the previous version of the integration, and restart Home Assistant.
 
 ## Set up your cover
 
-1. In **Settings → Devices & services → Add integration**, select **ha-safe-cover**. Name the protected cover and choose a registered cover that supports setting an exact position. Home Assistant creates a device with its own `cover` entity.
-2. Open the ha-safe-cover integration page and use the cover's entry to add a restriction. Use the restriction's own menu to edit, disable, or delete it. [Open ha-safe-cover in Home Assistant](http://my.home-assistant.io/redirect/integration/?domain=protected_cover)
+1. In **Settings → Devices & services → Add integration**, select **Protected Cover**. Name the protected cover and choose a registered cover that supports setting an exact position. Home Assistant creates a device with its own `cover` entity.
+2. Open the Protected Cover integration page and use the cover's entry to add a restriction. Use the restriction's own menu to edit, disable, or delete it. [Open Protected Cover in Home Assistant](http://my.home-assistant.io/redirect/integration/?domain=protected_cover)
 3. Use the new cover entity in your dashboards, automations, scripts, and voice controls. Remove the original cover from everyday controls where appropriate.
 
 Use **Reconfigure** on the integration entry to change the source cover or policies and keep the same protected cover entity ID.
@@ -110,7 +110,7 @@ Use `uv sync --locked` to install development dependencies. The regular CI check
    uvx --from git-cliff git-cliff --config cliff.toml --use-branch-tags --tag v0.1.0 --output CHANGELOG.md
    ```
 
-4. When ready to publish, create and push the stable tag on the release commit that includes the updated changelog. The **Build and publish HACS release** workflow packages the integration as `ha-safe-cover.zip` and publishes it as a GitHub Release with notes for that tag. HACS uses that asset and shows the release notes to users. [HACS integration packaging](https://www.hacs.dev/docs/publish/integration/)
+4. When ready to publish, create and push the stable tag on the release commit that includes the updated changelog. The **Build and publish HACS release** workflow packages the integration as `protected-cover.zip` and publishes it as a GitHub Release with notes for that tag. HACS uses that asset and shows the release notes to users. [HACS integration packaging](https://www.hacs.dev/docs/publish/integration/)
 
 GitHub does not start the separate **HACS validation** workflow when the release was published with the workflow token. That workflow is available through **Run workflow** in the Actions tab. [GitHub workflow token behavior](https://docs.github.com/en/actions/how-tos/writing-workflows/choosing-when-your-workflow-runs/triggering-a-workflow#triggering-a-workflow-from-a-workflow)
 
@@ -122,9 +122,9 @@ docker compose up -d
 docker compose logs -f homeassistant
 ```
 
-Open the local test instance and finish onboarding. In **Settings → Devices & services → Add integration**, add **Safe cover fixture**. Home Assistant creates the simulated covers and controls. Then add **ha-safe-cover** from the same menu and select **Fixture Delayed**. [Local test instance](http://127.0.0.1:8123)
+Open the local test instance and finish onboarding. In **Settings → Devices & services → Add integration**, add **Protected Cover fixture**. Home Assistant creates the simulated covers and controls. Then add **Protected Cover** from the same menu and select **Fixture Delayed**. [Local test instance](http://127.0.0.1:8123)
 
-The browser suite creates a **Safe cover demo** dashboard in Home Assistant's UI-managed storage. To set up the demo manually, add an Entities card in the dashboard editor with the wrapper, **Fixture Window**, **Fixture Wind**, **Fixture Wind offline**, both **Fixture Terrace** switches, **Fixture Feedback**, **Fixture Start**, **Fixture Report delay**, and **Fixture reset**. Use **Fixture Start** and **Fixture reset** to restore a known position. The delayed cover reports five-point travel increments and stops progression on Stop. The instant cover and no-Stop cover have independent state. Listen for `cover_fixture_command` in Developer Tools to see source dispatches.
+The browser suite creates a **Protected Cover demo** dashboard in Home Assistant's UI-managed storage. To set up the demo manually, add an Entities card in the dashboard editor with the wrapper, **Fixture Window**, **Fixture Wind**, **Fixture Wind offline**, both **Fixture Terrace** switches, **Fixture Feedback**, **Fixture Start**, **Fixture Report delay**, and **Fixture reset**. Use **Fixture Start** and **Fixture reset** to restore a known position. The delayed cover reports five-point travel increments and stops progression on Stop. The instant cover and no-Stop cover have independent state. Listen for `cover_fixture_command` in Developer Tools to see source dispatches.
 
 All Home Assistant setup uses native UI forms. Compose mounts the integration and fixture and starts Home Assistant with a writable data directory. Home Assistant generates its own default startup files on first boot.
 
@@ -158,7 +158,7 @@ Failures sending commands to the source and failed Stop requests also emit this 
 
 Create an automation under **Settings → Automations & scenes**. Choose **Edit in YAML** from the three-dot menu, paste the example, and replace `notify.mobile_app_example_phone` with your phone's Companion app action.
 
-The notification shows the cover's friendly name. Each cover has its own tag in the `ha-safe-cover` group, so a new alert replaces the previous alert for that cover. [Companion app notification grouping and replacement](https://companion.home-assistant.io/docs/notifications/notifications-basic/)
+The notification shows the cover's friendly name. Each cover has its own tag in the `protected-cover` group, so a new alert replaces the previous alert for that cover. [Companion app notification grouping and replacement](https://companion.home-assistant.io/docs/notifications/notifications-basic/)
 
 Only send this automation's notification to people who should be able to override the limits. **Move original cover anyway** sends the requested position directly to the original cover. The button appears only when the event includes a source cover and an exact position. Each alert has its own action ID, and the override expires after five minutes. If a Stop mode is enabled, it can still respond to the resulting motion. [Companion app actionable notifications](https://companion.home-assistant.io/docs/notifications/actionable-notifications/)
 
@@ -174,7 +174,7 @@ actions:
       wrapper: "{{ trigger.event.data.entity_id }}"
       source: "{{ trigger.event.data.source_entity_id }}"
       requested: "{{ trigger.event.data.requested_position }}"
-      override_button: "{{ 'HA_SAFE_COVER_OVERRIDE_' ~ context.id }}"
+      override_button: "{{ 'PROTECTED_COVER_OVERRIDE_' ~ context.id }}"
   - variables:
       can_override: >-
         {{ source is string and source.startswith('cover.') and source != wrapper
@@ -186,8 +186,8 @@ actions:
         {{ state_attr(wrapper, 'friendly_name') or wrapper }} is blocked
         ({{ trigger.event.data.reason | replace('_', ' ') }}).
       data:
-        group: ha-safe-cover
-        tag: "{{ 'ha-safe-cover-' ~ wrapper }}"
+        group: protected-cover
+        tag: "{{ 'protected-cover-' ~ wrapper }}"
         actions: >-
           {{ [{'action': override_button, 'title': 'Move original cover anyway'}]
           if can_override else [] }}

@@ -1,4 +1,4 @@
-"""ha-safe-cover integration lifecycle."""
+"""protected-cover integration lifecycle."""
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform

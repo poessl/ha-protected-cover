@@ -1,6 +1,6 @@
 {
   "domain": "cover_fixture",
-  "name": "Safe cover fixture",
+  "name": "Protected Cover fixture",
   "codeowners": [],
   "config_flow": true,
   "integration_type": "hub",

@@ -1,13 +1,13 @@
 {
   "domain": "protected_cover",
-  "name": "ha-safe-cover",
+  "name": "Protected Cover",
   "after_dependencies": ["frontend", "http"],
   "codeowners": [],
   "config_flow": true,
   "dependencies": ["cover"],
-  "documentation": "https://github.com/poessl/ha-safe-cover",
+  "documentation": "https://github.com/poessl/ha-protected-cover",
   "integration_type": "device",
   "iot_class": "local_push",
-  "issue_tracker": "https://github.com/poessl/ha-safe-cover/issues",
-  "version": "0.2.0"
+  "issue_tracker": "https://github.com/poessl/ha-protected-cover/issues",
+  "version": "0.1.0"
 }

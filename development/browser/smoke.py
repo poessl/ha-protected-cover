@@ -114,8 +114,10 @@ def add_rule(api, entry_id, name, low, high, conditions):
 def add_wrapper(page):
     page.goto("/config/integrations/dashboard")
     page.get_by_role("button", name="Add integration", exact=True).click()
-    page.get_by_placeholder("Search all brands and integrations").fill("ha-safe-cover")
-    page.get_by_text("ha-safe-cover", exact=True).last.click()
+    page.get_by_placeholder("Search all brands and integrations").fill(
+        "Protected Cover"
+    )
+    page.get_by_text("Protected Cover", exact=True).last.click()
     page.get_by_role("textbox", name="Name*").fill("Browser Safe")
     page.get_by_role("button", name="Source cover Select an entity *").click()
     page.get_by_text("Fixture Delayed", exact=True).last.click()
@@ -391,8 +393,8 @@ def configure_demo_dashboard(page):
     page.evaluate(
         """async (entities) => {
             const hass = document.querySelector("home-assistant").hass;
-            const url_path = "safe-cover-fixture";
-            const title = "Safe cover demo";
+            const url_path = "protected-cover-fixture";
+            const title = "Protected Cover demo";
             await hass.callWS({
                 type: "lovelace/dashboards/create", url_path, title, show_in_sidebar: true,
             });
@@ -403,7 +405,7 @@ def configure_demo_dashboard(page):
         }""",
         entities,
     )
-    page.goto("/safe-cover-fixture")
+    page.goto("/protected-cover-fixture")
     page.get_by_text("Fixture Report delay", exact=False).last.wait_for()
 
 

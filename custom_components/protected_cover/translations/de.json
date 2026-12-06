@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "ha-safe-cover einrichten",
+        "title": "Protected Cover einrichten",
         "description": "Wähle einen reaktiven Modus erst, nachdem du geprüft hast, dass die Quelle Öffnen, Schließen und Stillstand zuverlässig meldet und auf Stopp reagiert. Der Korrekturmodus kann bei geänderten Einschränkungen eine Bewegung auslösen.",
         "data": {
           "name": "Name",

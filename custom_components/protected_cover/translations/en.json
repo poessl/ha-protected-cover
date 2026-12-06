@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Set up ha-safe-cover",
+        "title": "Set up Protected Cover",
         "description": "Select reactive enforcement only after verifying that your source reports opening, closing and stationary states reliably and stops on command. Corrective mode can initiate movement when restrictions change.",
         "data": {
           "name": "Name",
