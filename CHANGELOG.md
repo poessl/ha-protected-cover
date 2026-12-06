@@ -12,6 +12,7 @@
 ### Fixes
 
 - Emit events for clamped and failed cover commands
+- Declare toast HTTP dependency and UI-only configuration
 ## v0.1.0
 
 ### Features
