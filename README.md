@@ -1,5 +1,7 @@
 # ha-safe-cover
 
+[![HACS Custom](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=poessl&repository=ha-safe-cover&category=integration)
+
 > [!CAUTION]
 > **This is an AI first development, up to the point where i do not even look at the code...**
 >
@@ -14,7 +16,9 @@ Tested with Home Assistant Core **2026.12.0**.
 ## Install
 
 - **Manual install.** Copy the repository's `custom_components/protected_cover` directory into `custom_components` in your Home Assistant configuration directory. Restart Home Assistant.
-- **HACS.** Once a GitHub release is available, add this repository URL to HACS as a custom repository of type **Integration**, then install it.
+- **HACS.** Once a GitHub release is available, use the button below to open this repository in HACS, then install it. You can also add the repository URL manually as a custom repository of type **Integration**.
+
+[![Add ha-safe-cover to HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=poessl&repository=ha-safe-cover&category=integration)
 
 To roll back, back up your Home Assistant configuration, restore the previous version of the integration, and restart Home Assistant.
 
