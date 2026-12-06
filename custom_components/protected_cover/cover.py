@@ -109,7 +109,12 @@ class ProtectedCover(CoverEntity):
 
     @callback
     def _command_blocked(
-        self, action: str, target: int | None, reason: str, context: Context | None
+        self,
+        action: str,
+        target: int | None,
+        reason: str,
+        context: Context | None,
+        applied_position: int | None = None,
     ) -> None:
         self.hass.bus.async_fire(
             "protected_cover_command_blocked",
@@ -118,6 +123,7 @@ class ProtectedCover(CoverEntity):
                 "source_entity_id": self.runtime.source.entity_id,
                 "action": action,
                 "requested_position": target,
+                "applied_position": applied_position,
                 "reason": reason,
             },
             context=context,
@@ -126,12 +132,14 @@ class ProtectedCover(CoverEntity):
     async def _move(self, action: str, target: int) -> None:
         context = self._context
         try:
-            await self.runtime.move(target, context)
+            applied = await self.runtime.move(target, context)
         except HomeAssistantError as exc:
             reason = exc.translation_key
-            if reason and reason != "source_failure":
+            if reason:
                 self._command_blocked(action, target, reason, context)
             raise
+        if applied != target:
+            self._command_blocked(action, target, "clamped", context, applied)
 
     async def async_open_cover(
         self, *, _action: str = "open_cover", **kwargs: Any
@@ -154,7 +162,12 @@ class ProtectedCover(CoverEntity):
         await self._move("set_cover_position", target)
 
     async def async_stop_cover(self, **kwargs: Any) -> None:
-        await self.runtime.stop(self._context)
+        try:
+            await self.runtime.stop(self._context)
+        except HomeAssistantError as exc:
+            if reason := exc.translation_key:
+                self._command_blocked("stop_cover", None, reason, self._context)
+            raise
 
     async def async_toggle(self, **kwargs: Any) -> None:
         if self.runtime.source.motion not in ("open", "closed", "opening", "closing"):

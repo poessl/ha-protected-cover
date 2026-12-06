@@ -535,7 +535,18 @@ async def test_blocked_command_events_include_repeated_attempts(
     hass.bus.async_listen("protected_cover_command_blocked", events.append)
 
     await command(hass, "close_cover")
-    assert not events
+    assert events[-1].data["reason"] == "clamped"
+    assert events[-1].data["requested_position"] == 0
+    assert events[-1].data["applied_position"] == 40
+    hass.states.async_set(
+        SOURCE, "open", {"current_position": 40, "supported_features": FEATURES}
+    )
+    await hass.async_block_till_done()
+    await command(hass, "close_cover")
+    assert len(events) == 2
+    assert events[-1].data["reason"] == "clamped"
+    assert len(calls) == 1
+    events.clear()
 
     hass.config_entries.async_update_entry(
         entry, data=entry.data | {"violation_behavior": "reject"}
@@ -554,6 +565,7 @@ async def test_blocked_command_events_include_repeated_attempts(
             "source_entity_id": SOURCE,
             "action": action,
             "requested_position": 0,
+            "applied_position": None,
             "reason": "rejected",
         }
         for action in ("close_cover", "close_cover", "toggle")

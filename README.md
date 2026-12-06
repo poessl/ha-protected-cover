@@ -140,14 +140,12 @@ cover, set `entity_id` in the trigger's event data to that wrapper's entity ID.
 Then add a **Create persistent notification** action or your phone's
 notification action.
 
-The wrapper sends one event per blocked movement request. Use `entity_id`
+The wrapper sends one `protected_cover_command_blocked` event per clamped or rejected request, including repeated attempts. Clamped requests use `reason: clamped` and include the permitted target in `applied_position`. Rejected and failed requests have `applied_position: null`. Use `entity_id`
 for the wrapper, `source_entity_id` for the original cover (null if it can't
 be found), and `reason` to explain why the move was blocked. A rejected
 Close, for example, has `action: close_cover`, `requested_position: 0`,
 and `reason: rejected`. The requested position is included when known.
-The event only covers requests the wrapper actually blocks. Clamped moves,
-failures sending commands to the source, and requests that Home Assistant
-drops before they reach the wrapper won't trigger it.
+Failures sending commands to the source and failed Stop requests also emit this event. Requests must reach the protected entity for it to emit an event.
 
 ### Example with a phone notification and an explicit bypass
 

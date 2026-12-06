@@ -307,7 +307,7 @@ class Runtime:
                 "set_cover_position", Context(), "corrected", bounds.clamp(actual)
             )
 
-    async def move(self, requested: int, context: Context | None) -> None:
+    async def move(self, requested: int, context: Context | None) -> int:
         intent = self._intent
         source_before_wait = self.entry.data["source_entity_registry_id"]
         async with self._lock:
@@ -338,7 +338,7 @@ class Runtime:
             ):
                 self.action = "unchanged"
                 self.publish()
-                return
+                return target
             self._stopped = False
             self._stop_failed = False
             self._awaiting_stationary = None
@@ -348,6 +348,7 @@ class Runtime:
                 )
             finally:
                 self.changed()
+            return target
 
     async def stop(self, context: Context | None) -> None:
         self._intent += 1
