@@ -126,3 +126,62 @@ async def test_templated_enabled_is_untrackable(hass):
             ),
             True,
         )
+
+
+async def test_failure_logs_change_and_recovery(hass, caplog):
+    caplog.set_level("DEBUG", logger="custom_components.protected_cover.conditions")
+    rule = await compile_rule(
+        hass,
+        "logging",
+        data({"condition": "numeric_state", "entity_id": "sensor.value", "above": 3}),
+        True,
+    )
+    try:
+        assert rule.evaluate(hass).outcome == Outcome.INDETERMINATE
+        assert "sensor.value: entity missing" in caplog.text
+        warnings = [
+            record for record in caplog.records if record.levelname == "WARNING"
+        ]
+        rule.evaluate(hass)
+        assert len(
+            [record for record in caplog.records if record.levelname == "WARNING"]
+        ) == len(warnings)
+        hass.states.async_set("sensor.value", "bad")
+        rule.evaluate(hass)
+        assert "expected a finite number, got 'bad'" in caplog.text
+        hass.states.async_set("sensor.value", "4")
+        assert rule.evaluate(hass).outcome == Outcome.MATCHED
+        assert "evaluation recovered" in caplog.text
+        caplog.clear()
+        with patch.object(
+            type(rule.checker),
+            "_async_check",
+            side_effect=RuntimeError("broken checker"),
+        ):
+            rule.evaluate(hass)
+            rule.evaluate(hass)
+        warnings = [
+            record for record in caplog.records if record.levelname == "WARNING"
+        ]
+        assert len(warnings) == 1
+        assert warnings[0].exc_info[0] is RuntimeError
+        assert "Rule (logging)" in warnings[0].message
+        assert "broken checker" in warnings[0].message
+        assert rule.evaluate(hass).outcome == Outcome.MATCHED
+        assert "evaluation recovered" in caplog.text
+    finally:
+        rule.checker.async_unload()
+
+
+async def test_unsupported_condition_warning_explains_type(hass, caplog):
+    rule = await compile_rule(
+        hass,
+        "opaque",
+        data({"condition": "template", "value_template": "{{ false }}"}),
+        False,
+    )
+    try:
+        rule.evaluate(hass)
+        assert "unsupported condition type 'template'" in caplog.text
+    finally:
+        rule.checker.async_unload()

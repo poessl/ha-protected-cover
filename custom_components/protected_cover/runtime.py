@@ -122,6 +122,7 @@ class Runtime:
         self.changed()
         rules = []
         committed = False
+        rule_id = None
         try:
             for rule_id, data in candidate.rules:
                 if data.get("enabled", True):
@@ -148,7 +149,13 @@ class Runtime:
         except Exception:
             if generation == self._generation and not self._closed:
                 self._failed_config = True
-                _LOGGER.warning("Unable to activate restriction configuration")
+                _LOGGER.warning(
+                    "Unable to activate restriction configuration for %s (%s), restriction %s",
+                    entry.title,
+                    entry.entry_id,
+                    rule_id,
+                    exc_info=True,
+                )
         finally:
             self._reconciliations.discard(task)
             if not committed:
@@ -391,12 +398,26 @@ class Runtime:
         data: dict[str, Any] = {"entity_id": self.source.entity_id}
         if target is not None:
             data["position"] = target
+        _LOGGER.debug(
+            "Sending source command %s to %s (position=%s, reason=%s)",
+            service,
+            self.source.entity_id,
+            target,
+            reason,
+        )
         try:
             async with asyncio.timeout(DISPATCH_TIMEOUT):
                 await self.hass.services.async_call(
                     "cover", service, data, blocking=True, context=context
                 )
         except Exception as exc:
+            _LOGGER.warning(
+                "Source command %s failed for %s (position=%s)",
+                service,
+                self.source.entity_id,
+                target,
+                exc_info=True,
+            )
             self.action = "source_failure"
             self.target = None
             self.publish()

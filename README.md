@@ -82,6 +82,18 @@ Inspect the wrapper's attributes in Home Assistant to see which restrictions are
 
 Use the integration entry menu to download redacted diagnostics. If the wrapper becomes unavailable because the source lost position control, you can still send Stop directly to the source if it supports Stop.
 
+Condition evaluation failures are logged at warning level with the restriction name, ID, and cause. Missing or unavailable inputs, invalid numeric values, and unsupported conditions include details; checker exceptions include a traceback. An unchanged failure is logged once until recovery or a different failure. Recovery is logged at info level. Restriction validation, configuration activation, and source command failures also include tracebacks.
+
+For debug logs, enable debug logging from the Protected Cover integration menu, or configure:
+
+```yaml
+logger:
+  logs:
+    custom_components.protected_cover: debug
+```
+
+Restart Home Assistant after changing YAML. Debug logs show rule outcome changes, tracked dependencies, and source commands with their target and reason. Logs may contain entity IDs, restriction names, and invalid input values; downloaded diagnostics remain redacted.
+
 ## Developer guide
 
 ### How it works

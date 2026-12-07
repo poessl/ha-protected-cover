@@ -1,5 +1,6 @@
 """Native entry and restriction forms."""
 
+import logging
 from collections.abc import Mapping
 from copy import deepcopy
 from typing import Any
@@ -28,6 +29,8 @@ from homeassistant.helpers.selector import (
 from .conditions import compile_rule
 from .protection import position
 from .source import DOMAIN, resolve
+
+_LOGGER = logging.getLogger(__name__)
 
 
 def schema(fields: dict, suggested: Mapping[str, Any]) -> vol.Schema:
@@ -192,6 +195,12 @@ class RestrictionFlow(ConfigSubentryFlow):
                     self.hass, "", cleaned, entry.data["enforcement_mode"] != "passive"
                 )
             except Exception as err:
+                _LOGGER.warning(
+                    "Unable to validate restriction %s: %s",
+                    data.get("name"),
+                    err,
+                    exc_info=True,
+                )
                 reason = str(err)
                 errors["base"] = (
                     reason
