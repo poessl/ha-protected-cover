@@ -103,6 +103,9 @@ class ProtectedCover(CoverEntity):
             "active_restrictions": [
                 rule.name for rule in runtime.rules if rule.id in policy.active
             ],
+            "active_permissions": [
+                rule.name for rule in runtime.rules if rule.id in policy.permissions
+            ],
             "indeterminate_restrictions": len(policy.failed),
             "last_action": runtime.action,
         }

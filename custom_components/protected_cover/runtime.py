@@ -5,16 +5,21 @@ import logging
 from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Context, Event, HomeAssistant, State, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.event import (
+    async_track_state_change_event,
+    async_track_time_interval,
+)
+from homeassistant.util.hass_dict import HassKey
 
 from .conditions import Rule, compile_rule
-from .protection import Bounds, evaluate
+from .protection import Bounds, bounds, evaluate
 from .source import DOMAIN, MOVING, STATIONARY, Source, resolve
 
 _LOGGER = logging.getLogger(__name__)
@@ -27,6 +32,8 @@ class Snapshot:
     behavior: str
     mode: str
     failure: str
+    default_min: object
+    default_max: object
     rules: tuple[tuple[str, dict[str, Any]], ...]
 
 
@@ -34,13 +41,49 @@ def error(reason: str) -> HomeAssistantError:
     return HomeAssistantError(translation_domain=DOMAIN, translation_key=reason)
 
 
+class _ConditionPolling:
+    """Share one Core timer among covers whose conditions need polling."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self.hass = hass
+        self._listeners: set[Callable[[], None]] = set()
+        self._cancel: Callable[[], None] | None = None
+
+    @callback
+    def update(self, listener: Callable[[], None], needed: bool) -> None:
+        if needed:
+            self._listeners.add(listener)
+        else:
+            self._listeners.discard(listener)
+        if self._listeners and self._cancel is None:
+            self._cancel = async_track_time_interval(
+                self.hass, self._tick, timedelta(seconds=1), name=DOMAIN
+            )
+        elif not self._listeners and self._cancel is not None:
+            self._cancel()
+            self._cancel = None
+
+    @callback
+    def _tick(self, _: datetime) -> None:
+        for listener in self._listeners:
+            listener()
+
+
+_POLLING = HassKey[_ConditionPolling](DOMAIN)
+
+
 class Runtime:
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self.hass = hass
         self.entry = entry
+        if _POLLING not in hass.data:
+            hass.data[_POLLING] = _ConditionPolling(hass)
+        self._polling = hass.data[_POLLING]
+        self._unsubscribe_conditions: list[Callable[[], None]] = []
         self.source = Source()
         self.snapshot: Snapshot | None = None
         self.rules: tuple[Rule, ...] = ()
+        self._default = Bounds()
         self.policy = evaluate((), "fail_closed")
         self.action: str | None = None
         self.target: int | None = None
@@ -74,6 +117,8 @@ class Runtime:
             data["violation_behavior"],
             data["enforcement_mode"],
             data["failure_policy"],
+            data.get("default_min_position", 0),
+            data.get("default_max_position", 100),
             tuple(
                 (subentry.subentry_id, deepcopy(dict(subentry.data)))
                 for subentry in self.entry.subentries.values()
@@ -121,15 +166,17 @@ class Runtime:
         self._intent += 1
         self.changed()
         rules = []
+        subscriptions = []
         committed = False
         rule_id = None
         try:
+            default = bounds(candidate.default_min, candidate.default_max)
             for rule_id, data in candidate.rules:
                 if data.get("enabled", True):
-                    rules.append(
-                        await compile_rule(
-                            hass, rule_id, data, candidate.mode != "passive"
-                        )
+                    rule = await compile_rule(hass, rule_id, data, default)
+                    rules.append(rule)
+                    subscriptions.append(
+                        await rule.checker.async_track_changes(self.changed)
                     )
             async with self._lock:
                 if (
@@ -139,18 +186,26 @@ class Runtime:
                 ):
                     return
                 old_rules = self.rules
+                old_subscriptions = self._unsubscribe_conditions
+                self._unsubscribe_conditions = subscriptions
                 self.rules = tuple(rules)
+                self._default = default
                 self.snapshot = candidate
                 self._failed_config = False
                 committed = True
-                self._subscribe()
+                self._subscribe_source()
+                self._polling.update(
+                    self.changed, any(rule.checker.needs_polling for rule in rules)
+                )
+                for unsubscribe in old_subscriptions:
+                    unsubscribe()
                 for rule in old_rules:
                     rule.checker.async_unload()
         except Exception:
             if generation == self._generation and not self._closed:
                 self._failed_config = True
                 _LOGGER.warning(
-                    "Unable to activate restriction configuration for %s (%s), restriction %s",
+                    "Unable to activate rule configuration for %s (%s), rule %s",
                     entry.title,
                     entry.entry_id,
                     rule_id,
@@ -159,6 +214,8 @@ class Runtime:
         finally:
             self._reconciliations.discard(task)
             if not committed:
+                for unsubscribe in subscriptions:
+                    unsubscribe()
                 for rule in rules:
                     rule.checker.async_unload()
             self.changed()
@@ -169,23 +226,18 @@ class Runtime:
             resolve(self.hass, self.entry.data["source_entity_registry_id"]).entity_id
             != self.source.entity_id
         ):
-            self._subscribe()
+            self._subscribe_source()
             self.changed()
 
     @callback
-    def _subscribe(self) -> None:
+    def _subscribe_source(self) -> None:
         if self._unsubscribe_states:
             self._unsubscribe_states()
             self._unsubscribe_states = None
         self._refresh_source()
-        ids = {
-            item.entity_id for rule in self.rules for item in rule.dependencies or ()
-        }
-        if self.source.entity_id:
-            ids.add(self.source.entity_id)
-        if ids and not self._closed:
+        if self.source.entity_id and not self._closed:
             self._unsubscribe_states = async_track_state_change_event(
-                self.hass, ids, self._state_event
+                self.hass, [self.source.entity_id], self._state_event
             )
 
     @callback
@@ -221,8 +273,9 @@ class Runtime:
     def _refresh(self) -> None:
         self._refresh_source()
         policy = evaluate(
-            (rule.evaluate(self.hass) for rule in self.rules),
+            (rule.evaluate() for rule in self.rules),
             self.entry.data["failure_policy"],
+            self._default,
         )
         if policy != self.policy and self._observed_policy:
             self._suppressed = False
@@ -439,6 +492,9 @@ class Runtime:
             self._task.cancel()
         for reconciliation in self._reconciliations:
             reconciliation.cancel()
+        self._polling.update(self.changed, False)
+        for unsubscribe in self._unsubscribe_conditions:
+            unsubscribe()
         for rule in self.rules:
             rule.checker.async_unload()
         self.publish = lambda: None

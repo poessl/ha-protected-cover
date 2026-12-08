@@ -9,7 +9,13 @@
           "source": "Source cover",
           "violation_behavior": "Out-of-range requests",
           "enforcement_mode": "Enforcement mode",
-          "failure_policy": "Condition failure policy"
+          "failure_policy": "Condition failure policy",
+          "default_min_position": "Default minimum position",
+          "default_max_position": "Default maximum position"
+        },
+        "data_description": {
+          "default_min_position": "Lower limit before applying rules.",
+          "default_max_position": "Upper limit before applying rules."
         }
       },
       "reconfigure": {
@@ -20,7 +26,13 @@
           "source": "Source cover",
           "violation_behavior": "Out-of-range requests",
           "enforcement_mode": "Enforcement mode",
-          "failure_policy": "Condition failure policy"
+          "failure_policy": "Condition failure policy",
+          "default_min_position": "Default minimum position",
+          "default_max_position": "Default maximum position"
+        },
+        "data_description": {
+          "default_min_position": "Lower limit before applying rules.",
+          "default_max_position": "Upper limit before applying rules."
         }
       }
     },
@@ -28,46 +40,54 @@
       "invalid_source": "The source must be a registered cover with native position control.",
       "reactive_source": "Reactive modes require Stop and usable motion feedback.",
       "duplicate_source": "Another entry already wraps this source.",
-      "unsupported_condition": "This condition cannot be tracked in the selected mode."
+      "invalid_bounds": "The minimum must be at most the maximum.",
+      "invalid_position": "Use whole positions from 0 to 100.",
+      "permission_excludes_default": "Every permission must include the entire default range."
     }
   },
   "config_subentries": {
     "restriction": {
       "step": {
         "user": {
-          "title": "Add restriction",
-          "description": "When these conditions match, only positions within the inclusive interval are allowed.",
+          "title": "Add rule",
           "data": {
             "name": "Name",
             "enabled": "Enabled",
             "min_position": "Minimum position",
             "max_position": "Maximum position",
-            "conditions": "Conditions"
+            "conditions": "Conditions",
+            "rule_type": "Rule type"
+          },
+          "data_description": {
+            "rule_type": "A restriction narrows the allowed range. A permission widens the default range when its conditions match. Restrictions still apply."
           }
         },
         "reconfigure": {
-          "title": "Edit restriction",
-          "description": "When these conditions match, only positions within the inclusive interval are allowed.",
+          "title": "Edit rule",
           "data": {
             "name": "Name",
             "enabled": "Enabled",
             "min_position": "Minimum position",
             "max_position": "Maximum position",
-            "conditions": "Conditions"
+            "conditions": "Conditions",
+            "rule_type": "Rule type"
+          },
+          "data_description": {
+            "rule_type": "A restriction narrows the allowed range. A permission widens the default range when its conditions match. Restrictions still apply."
           }
         }
       },
       "error": {
-        "unsupported_condition": "This condition cannot be tracked in the selected mode.",
         "invalid_position": "Use whole positions from 0 to 100.",
         "invalid_bounds": "The minimum must be at most the maximum.",
         "empty_conditions": "Add at least one condition.",
-        "invalid_conditions": "Home Assistant could not validate the conditions."
+        "invalid_conditions": "Home Assistant could not validate the conditions.",
+        "permission_excludes_default": "Every permission must include the entire default range."
       },
       "initiate_flow": {
-        "user": "Add restriction"
+        "user": "Add rule"
       },
-      "entry_type": "Restriction"
+      "entry_type": "Rule"
     }
   },
   "selector": {
@@ -88,6 +108,12 @@
       "options": {
         "fail_closed": "Block positioning",
         "activate_restriction": "Activate affected restrictions"
+      }
+    },
+    "rule_type": {
+      "options": {
+        "restriction": "Restriction",
+        "permission": "Permission"
       }
     }
   },

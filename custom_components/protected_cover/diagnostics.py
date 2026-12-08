@@ -20,6 +20,6 @@ async def async_get_config_entry_diagnostics(
         "status": runtime.status,
         "last_action": runtime.action,
         "enabled_rules": len(runtime.rules),
-        "opaque_rules": sum(rule.dependencies is None for rule in runtime.rules),
+        "polling_rules": sum(rule.checker.needs_polling for rule in runtime.rules),
         "indeterminate_rules": len(runtime.policy.failed),
     }

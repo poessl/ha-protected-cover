@@ -6,6 +6,7 @@ from custom_components.protected_cover.protection import (
     Bounds,
     EvaluatedRule,
     Outcome,
+    RuleType,
     evaluate,
     position,
 )
@@ -61,3 +62,25 @@ def test_bad_position(value):
 def test_integral_selector_positions():
     assert position(0) == 0
     assert position(100.0) == 100
+
+
+@pytest.mark.parametrize("failure_policy", ["fail_closed", "activate_restriction"])
+def test_permissions_are_independent_and_restrictions_take_precedence(failure_policy):
+    default = Bounds(40, 60)
+    rules = [
+        EvaluatedRule("left", Bounds(20, 60), Outcome.MATCHED, RuleType.PERMISSION),
+        EvaluatedRule("right", Bounds(40, 90), Outcome.MATCHED, RuleType.PERMISSION),
+        EvaluatedRule("failed", Bounds(), Outcome.INDETERMINATE, RuleType.PERMISSION),
+    ]
+    assert evaluate(rules, failure_policy, default).bounds == Bounds(20, 90)
+    rules.append(EvaluatedRule("cap", Bounds(30, 70), Outcome.MATCHED))
+    result = evaluate(rules, failure_policy, default)
+    assert result == evaluate(reversed(rules), failure_policy, default)
+    assert result.bounds == Bounds(30, 70)
+    assert result.permissions == ("left", "right")
+    assert result.active == ("cap",)
+    assert not result.failed
+    rules.append(EvaluatedRule("unsafe", Bounds(90, 100), Outcome.INDETERMINATE))
+    assert evaluate(rules, failure_policy, default).blocked == (
+        "indeterminate" if failure_policy == "fail_closed" else "conflicted"
+    )

@@ -127,7 +127,7 @@ def add_wrapper(page):
 def add_window(page):
     page.goto(INTEGRATION)
     page.get_by_text("Browser Safe", exact=True).first.wait_for()
-    page.get_by_role("button", name="Add restriction", exact=True).click()
+    page.get_by_role("button", name="Add rule", exact=True).click()
     page.get_by_role("button", name="Add condition", exact=True).click()
     page.get_by_role("button", name="By type").click()
     page.get_by_role("button", name="Entity", exact=True).click()
@@ -323,7 +323,7 @@ def scenarios(page, api):
     wait_state(
         api,
         WRAPPER,
-        lambda state: state["attributes"]["protection_status"] == "indeterminate",
+        range_is(0, 70),
     )
     service(
         api,

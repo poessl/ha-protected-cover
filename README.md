@@ -38,21 +38,22 @@ Commands sent to the original cover, including through other integrations, bypas
 | --- | --- |
 | **Name** | The name you'll see for the new cover in Home Assistant. |
 | **Source cover** | The original cover that reports position and receives commands. |
+| **Default minimum / maximum position** | Allowed range before conditional rules. Existing covers default to 0–100%. |
 | **Out-of-range requests → Clamp** | Move to the nearest allowed position. With a 40–70% range, Open moves the cover to 70%. |
 | **Out-of-range requests → Reject** | Decline the request. The cover may continue moving if it received an earlier command. |
 | **Enforcement mode → Passive** | Check restrictions when you send a command. If a condition changes mid-move, the cover keeps going. |
 | **Enforcement mode → Stop incompatible motion** | Send Stop if the current restrictions rule out a move that's pending or underway. |
 | **Enforcement mode → Stop and correct position** | Apply the same Stop behavior. If the cover is stationary and outside the allowed range, it can move to the nearest allowed position on its own. |
-| **Condition failure policy → Block positioning** | Block positioning when an enabled restriction can't be checked, such as when a sensor is unavailable. |
-| **Condition failure policy → Activate affected restrictions** | Treat any restriction you can't check as active. Check the other restrictions as usual. |
+| **Condition failure policy → Block positioning** | Block positioning when Home Assistant raises an error evaluating an enabled restriction. |
+| **Condition failure policy → Activate affected restrictions** | Treat a restriction whose checker raises an error as active. Check the other restrictions as usual. |
 
 ## Set limits and conditions
 
-Name each restriction and set its **Minimum position** and **Maximum position**. Both limits are allowed. A position of 0% is fully closed and 100% is fully open.
+Choose **Add rule**, select **Restriction** or **Permission**, and set its **Minimum position** and **Maximum position**. Existing rules are restrictions. Both limits are allowed. A position of 0% is fully closed and 100% is fully open.
 
 Use **Conditions** to choose when the restriction applies. Every condition in the list must match. Put alternatives in an **Or** group to match any of them. Turn off **Enabled** to pause a restriction.
 
-When multiple restrictions apply, their ranges must overlap. If they share no allowed position, the wrapper reports a **conflict** and blocks positioning. If Home Assistant can't tell whether a condition matches, the condition is **indeterminate** and your condition failure policy applies. You can still send Stop if the source supports it.
+When multiple restrictions apply, their ranges must overlap. If they share no allowed position, the wrapper reports a **conflict** and blocks positioning. If Home Assistant raises an evaluation error, the restriction is **indeterminate** and your condition failure policy applies. You can still send Stop if the source supports it.
 
 | Restriction | Condition | Allowed range |
 | --- | --- | --- |
@@ -61,6 +62,20 @@ When multiple restrictions apply, their ranges must overlap. If they share no al
 | Terrace | Either of the two terrace binary sensors is on | 100% only |
 
 If the window and wind restrictions both apply, the cover can move within 40–70%. With the default **Clamp** policy, Open moves to 70%, Close moves to 40%, and a request for 55% goes through. If the terrace restriction also applies, the cover can't move because wind caps it at 70% and the terrace requires 100%.
+
+### Combine permissions and restrictions
+
+A permission extends the default range when its conditions match. Its interval must include the entire default range. For example, with a default of 40–60%, matching permissions for 20–60% and 40–90% allow 20–90%. A matching restriction for 30–70% then limits the result to 30–70%. Rule order has no effect, and an empty intersection blocks positioning.
+
+Each permission independently authorizes its extension. If two conditions must both be true to permit a move, put them in the same rule. A permission whose checker raises an error withholds its extension. The failure policy for restrictions still applies. In reactive modes, losing a permission can trigger Stop or correction if the cover is outside the newly allowed range or moving toward a now-disallowed target.
+
+### Handle unavailable inputs
+
+Home Assistant decides whether a condition matches. After upgrading from the version with input preflight, review existing rules that relied on it. For example, a state condition matching only `open` or `tilted` stops matching when the window sensor reports `unavailable`. To keep the restriction active unless the window is confirmed closed, use a template condition such as `{{ not is_state('sensor.test_window', 'closed') }}`. This matches for `unknown`, `unavailable`, and a missing entity as well.
+
+For a permission, use a positive check such as `{{ is_state('sensor.test_window', 'closed') }}` to widen a conservative default only when the sensor confirms it is safe.
+
+Home Assistant notifies Protected Cover of condition changes where the checker supports subscriptions. Conditions that need polling share a one-second timer across all protected covers. A change that only polling can detect may wait until the next tick, and Stop or correction also depends on dispatch time. If you need event-driven updates for an entity-based template, create a Home Assistant Template Binary Sensor and use it in a state condition.
 
 At a partial position, **Toggle** reverses the last reported direction. While the cover is moving, **Toggle** sends Stop if supported.
 
@@ -77,12 +92,13 @@ Inspect the wrapper's attributes in Home Assistant to see which restrictions are
 | `protection_status` | `ready`, `outside_range`, `conflicted`, `indeterminate`, `configuration_pending`, `enforcement_degraded`, or `source_unavailable` |
 | `position_blocked` | Whether the wrapper currently blocks positioning requests |
 | `active_restrictions` | Names of the restrictions that currently apply |
+| `active_permissions` | Names of the permissions that currently apply |
 | `indeterminate_restrictions` | Number of restrictions that couldn't be checked |
 | `last_action` | The wrapper's latest decision or the reason it sent a command. Check the source cover for actual position and motion. |
 
 Use the integration entry menu to download redacted diagnostics. If the wrapper becomes unavailable because the source lost position control, you can still send Stop directly to the source if it supports Stop.
 
-Condition evaluation failures are logged at warning level with the restriction name, ID, and cause. Missing or unavailable inputs, invalid numeric values, and unsupported conditions include details; checker exceptions include a traceback. An unchanged failure is logged once until recovery or a different failure. Recovery is logged at info level. Restriction validation, configuration activation, and source command failures also include tracebacks.
+Condition evaluation failures are logged at warning level with the restriction name, ID, and cause. Checker exceptions include a traceback. An unchanged failure is logged once until recovery or a different failure. Recovery is logged at info level. Restriction validation, configuration activation, and source command failures also include tracebacks.
 
 For debug logs, enable debug logging from the Protected Cover integration menu, or configure:
 
@@ -98,7 +114,7 @@ Restart Home Assistant after changing YAML. Debug logs show rule outcome changes
 
 ### How it works
 
-The code lives in `custom_components/protected_cover`. The config flow creates a wrapper per source and stores each restriction as a Home Assistant subentry. The wrapper receives ordinary cover actions and mirrors the source's feedback. The runtime evaluates conditions, intersects the permitted ranges, and serializes dispatches to the source. It also handles reactive Stop and correction. The backend policy lives in `protection.py`, dependency tracking in `conditions.py`, and the blocked-command event in `cover.py`.
+The code lives in `custom_components/protected_cover`. The config flow creates a wrapper per source and stores each rule as a Home Assistant subentry. The wrapper receives ordinary cover actions and mirrors the source's feedback. The runtime evaluates conditions, widens the default range with permissions, applies restrictions, and serializes dispatches to the source. It also handles reactive Stop and correction. The backend policy lives in `protection.py`, native checker setup in `conditions.py`, and the blocked-command event in `cover.py`.
 
 ### Typical changes
 
@@ -140,7 +156,7 @@ The browser suite creates a **Protected Cover demo** dashboard in Home Assistant
 
 All Home Assistant setup uses native UI forms. Compose mounts the integration and fixture and starts Home Assistant with a writable data directory. Home Assistant generates its own default startup files on first boot.
 
-To run the example, configure the three restrictions from the table. Set the window to tilted and wind to 60, then exercise Open, Close and target 55. Turn the terrace sensor on to create a conflict. Clear the terrace conflict, mark the window unavailable, then recover it. To test reactivity, start with window closed and wind below 50. Close the delayed cover and change the window to open while the cover is closing below 40. Compare passive operation, reactive Stop and corrective recovery to 40. Restart with `docker compose restart homeassistant` and verify the same wrapper and rule entries remain.
+To run the example, configure the three restrictions from the table. Set the window to tilted and wind to 60, then exercise Open, Close and target 55. Turn the terrace sensor on to create a conflict. Clear the terrace conflict, mark the window unavailable to see the window restriction stop matching, then recover it. To test reactivity, start with window closed and wind below 50. Close the delayed cover and change the window to open while the cover is closing below 40. Compare passive operation, reactive Stop and corrective recovery to 40. Restart with `docker compose restart homeassistant` and verify the same wrapper and rule entries remain.
 
 Run the Python suite with `uv run --locked pytest --cov`. For the browser smoke, install Chromium with `uv run --locked playwright install chromium` and run `uv run --locked python development/browser/smoke.py` against a fresh disposable Compose instance. Failures save a trace under `test-results/`. To test in parallel with a local instance, set `COMPOSE_PROJECT_NAME`, `HA_PORT`, `HA_CONFIG_DIR`, and `HA_URL` to an isolated project, port, writable host directory, and matching URL. To reset the default instance, run `docker compose down`, move `work/ha-config` to a backup location, and start Compose again.
 

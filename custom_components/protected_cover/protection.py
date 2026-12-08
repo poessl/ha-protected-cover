@@ -5,6 +5,11 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 
+class RuleType(StrEnum):
+    RESTRICTION = "restriction"
+    PERMISSION = "permission"
+
+
 class Outcome(StrEnum):
     MATCHED = "matched"
     NOT_MATCHED = "not_matched"
@@ -28,6 +33,7 @@ class EvaluatedRule:
     id: str
     bounds: Bounds
     outcome: Outcome
+    rule_type: RuleType = RuleType.RESTRICTION
 
 
 @dataclass(frozen=True)
@@ -36,6 +42,7 @@ class Policy:
     active: tuple[str, ...]
     failed: tuple[str, ...]
     blocked: str | None
+    permissions: tuple[str, ...] = ()
 
     def target(self, requested: int, behavior: str) -> tuple[int | None, str]:
         if self.blocked:
@@ -47,10 +54,19 @@ class Policy:
         return self.bounds.clamp(requested), "clamped"
 
 
-def evaluate(rules: Iterable[EvaluatedRule], failure_policy: str) -> Policy:
+def evaluate(
+    rules: Iterable[EvaluatedRule], failure_policy: str, default: Bounds = Bounds()
+) -> Policy:
+    granted_low, granted_high = default.low, default.high
     low, high = 0, 100
-    active, failed = [], []
+    active, failed, permissions = [], [], []
     for rule in rules:
+        if rule.rule_type == RuleType.PERMISSION:
+            if rule.outcome == Outcome.MATCHED:
+                permissions.append(rule.id)
+                granted_low = min(granted_low, rule.bounds.low)
+                granted_high = max(granted_high, rule.bounds.high)
+            continue
         if rule.outcome == Outcome.INDETERMINATE:
             failed.append(rule.id)
         if rule.outcome == Outcome.MATCHED or (
@@ -60,13 +76,18 @@ def evaluate(rules: Iterable[EvaluatedRule], failure_policy: str) -> Policy:
             active.append(rule.id)
             low = max(low, rule.bounds.low)
             high = min(high, rule.bounds.high)
+    low, high = max(low, granted_low), min(high, granted_high)
     blocked = None
     if low > high:
         blocked = "conflicted"
     elif failed and failure_policy != "activate_restriction":
         blocked = "indeterminate"
     return Policy(
-        Bounds(low, high), tuple(sorted(active)), tuple(sorted(failed)), blocked
+        Bounds(low, high),
+        tuple(sorted(active)),
+        tuple(sorted(failed)),
+        blocked,
+        tuple(sorted(permissions)),
     )
 
 
@@ -79,3 +100,10 @@ def position(value: object) -> int:
     ):
         raise ValueError("invalid_position")
     return int(value)
+
+
+def bounds(low: object, high: object) -> Bounds:
+    result = Bounds(position(low), position(high))
+    if result.low > result.high:
+        raise ValueError("invalid_bounds")
+    return result

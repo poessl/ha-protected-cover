@@ -1,4 +1,6 @@
+from datetime import timedelta
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 from homeassistant.components.cover import CoverEntityFeature as Feature
@@ -56,7 +58,7 @@ async def configured(hass, enable_custom_integrations):
     unsub()
 
 
-async def rule(hass, entry, name, low, high, conditions):
+async def rule(hass, entry, name, low, high, conditions, **options):
     flow = hass.config_entries.subentries.async_init
     result = await flow(
         (entry.entry_id, "restriction"), context={"source": SOURCE_USER}
@@ -70,6 +72,7 @@ async def rule(hass, entry, name, low, high, conditions):
             min_position=low,
             max_position=high,
             conditions=conditions,
+            **options,
         ),
     )
     assert result["type"] == "create_entry", result
@@ -171,15 +174,18 @@ async def test_native_crud_and_services(hass, configured, source_dispatch):
     assert hass.states.get(WRAPPER).attributes["max_position"] == 100
     hass.states.async_set(WINDOW, "unavailable")
     await hass.async_block_till_done()
-    assert hass.states.get(WRAPPER).attributes["protection_status"] == "indeterminate"
-    assert hass.states.get(WRAPPER).attributes["position_blocked"]
+    assert hass.states.get(WRAPPER).attributes["min_position"] == 0
+    assert not hass.states.get(WRAPPER).attributes["position_blocked"]
     assert er.async_get(hass).async_get(WRAPPER).id == identity
     assert set(entry.subentries) == {window_rule.subentry_id, wind.subentry_id}
     assert await hass.config_entries.async_unload(entry.entry_id)
 
 
 @pytest.mark.parametrize("mode", ["passive", "stop", "corrective"])
-async def test_reactive_restriction(hass, configured, source_dispatch, mode):
+@pytest.mark.parametrize("polling", [False, True])
+async def test_reactive_restriction(
+    hass, configured, source_dispatch, mode, polling, monkeypatch
+):
     entry, calls = configured
     await source_dispatch()
     hass.config_entries.async_update_entry(
@@ -187,7 +193,19 @@ async def test_reactive_restriction(hass, configured, source_dispatch, mode):
     )
     hass.states.async_set(WINDOW, "closed")
     await hass.async_block_till_done()
-    await rule(hass, entry, "Window", 40, 100, [window()])
+    register = Mock()
+    monkeypatch.setattr(
+        "custom_components.protected_cover.runtime.async_track_time_interval", register
+    )
+    condition = (
+        {
+            "condition": "template",
+            "value_template": "{{ is_state('" + WINDOW + "', 'tilted') }}",
+        }
+        if polling
+        else window()
+    )
+    await rule(hass, entry, "Window", 40, 100, [condition])
     await command(hass, "close_cover")
     hass.states.async_set(
         SOURCE, "closing", {"current_position": 30, "supported_features": FEATURES}
@@ -195,6 +213,12 @@ async def test_reactive_restriction(hass, configured, source_dispatch, mode):
     await hass.async_block_till_done()
     hass.states.async_set(WINDOW, "tilted")
     await hass.async_block_till_done()
+    if polling:
+        assert len(calls) == 1
+        register.call_args.args[1](None)
+        await hass.async_block_till_done()
+    else:
+        register.assert_not_called()
     assert [call.data["service"] for call in calls] == [
         "set_cover_position",
         *(["stop_cover"] if mode != "passive" else []),
@@ -287,7 +311,7 @@ async def test_explicit_target_with_unknown_position_and_activate_failure(
     hass.config_entries.async_update_entry(
         entry, data=entry.data | {"failure_policy": "activate_restriction"}
     )
-    hass.states.async_set(WINDOW, "unknown")
+    hass.states.async_remove(WINDOW)
     hass.states.async_set(SOURCE, "unknown", {"supported_features": FEATURES})
     await hass.async_block_till_done()
     assert "current_position" not in hass.states.get(WRAPPER).attributes
@@ -337,7 +361,9 @@ async def test_user_stop_preempts_queued_motion(
     ]
 
 
-async def parent_flow(hass, source=SOURCE, mode="passive", entry=None, name="Safe"):
+async def parent_flow(
+    hass, source=SOURCE, mode="passive", entry=None, name="Safe", **options
+):
     context = {"source": SOURCE_USER}
     if entry:
         context = {"source": SOURCE_RECONFIGURE, "entry_id": entry.entry_id}
@@ -350,8 +376,56 @@ async def parent_flow(hass, source=SOURCE, mode="passive", entry=None, name="Saf
             "enforcement_mode": mode,
             "failure_policy": "fail_closed",
             "violation_behavior": "clamp",
+            **options,
         },
     )
+
+
+async def test_polling_is_shared_across_covers(hass, configured, monkeypatch):
+    entry, _ = configured
+    register = Mock()
+    monkeypatch.setattr(
+        "custom_components.protected_cover.runtime.async_track_time_interval", register
+    )
+    registry = er.async_get(hass)
+    registry.async_get_or_create(
+        "cover", "cover", "second", suggested_object_id="second"
+    )
+    hass.states.async_set(
+        "cover.second", "open", {"current_position": 60, "supported_features": FEATURES}
+    )
+    result = await parent_flow(hass, source="cover.second", name="Second")
+    assert result["type"] == "create_entry"
+    second = result["result"]
+    await hass.async_block_till_done()
+    state_rule = await rule(hass, entry, "State", 0, 100, [window()])
+    register.assert_not_called()
+
+    template = {
+        "condition": "template",
+        "value_template": "{{ is_state('" + WINDOW + "', 'closed') }}",
+    }
+    polled_rule = await rule(hass, entry, "Template", 30, 100, [template])
+    await rule(hass, second, "Template", 40, 100, [template])
+    assert register.call_count == 1
+    _, tick, interval = register.call_args.args
+    assert interval == timedelta(seconds=1)
+
+    hass.states.async_set(WINDOW, "closed")
+    await hass.async_block_till_done()
+    assert second.runtime_data.policy.bounds.low == 0
+    tick(None)
+    await hass.async_block_till_done()
+    assert entry.runtime_data.policy.bounds.low == 30
+    assert second.runtime_data.policy.bounds.low == 40
+
+    hass.config_entries.async_remove_subentry(entry, polled_rule.subentry_id)
+    await hass.async_block_till_done()
+    assert state_rule.subentry_id in entry.subentries
+    assert entry.runtime_data.policy.bounds.low == 0
+    register.return_value.assert_not_called()
+    assert await hass.config_entries.async_unload(second.entry_id)
+    register.return_value.assert_called_once_with()
 
 
 async def test_parent_validation_and_reconfigure(hass, configured, source_dispatch):
@@ -382,13 +456,89 @@ async def test_parent_validation_and_reconfigure(hass, configured, source_dispat
     await rule(
         hass,
         entry,
-        "Opaque",
+        "Template",
         20,
         100,
         [{"condition": "template", "value_template": "{{ true }}"}],
     )
     result = await parent_flow(hass, mode="corrective", entry=entry)
-    assert result["errors"] == {"enforcement_mode": "unsupported_condition"}
+    assert result["type"] == "abort" and result["reason"] == "reconfigure_successful"
+
+
+async def test_permissions_and_restrictions(hass, configured, source_dispatch):
+    entry, calls = configured
+    await source_dispatch()
+    result = await parent_flow(
+        hass, entry=entry, default_min_position=40, default_max_position=60
+    )
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+    await command(hass, "close_cover")
+    assert calls[-1].data["service_data"]["position"] == 40
+
+    left = await rule(
+        hass, entry, "Close farther", 20, 60, [window()], rule_type="permission"
+    )
+    wind = {"condition": "numeric_state", "entity_id": WIND, "above": 50}
+    await rule(hass, entry, "Open farther", 40, 90, [wind], rule_type="permission")
+    await rule(
+        hass,
+        entry,
+        "Failed permission",
+        0,
+        100,
+        [window() | {"entity_id": "sensor.missing"}],
+        rule_type="permission",
+    )
+    await rule(hass, entry, "Wind cap", 30, 70, [wind])
+    attrs = hass.states.get(WRAPPER).attributes
+    assert (attrs["min_position"], attrs["max_position"]) == (30, 70)
+    assert attrs["active_permissions"] == ["Close farther", "Open farther"]
+    assert attrs["active_restrictions"] == ["Wind cap"]
+    assert not attrs["position_blocked"]
+
+    result = await parent_flow(hass, entry=entry, default_max_position=80)
+    assert result["errors"] == {"base": "permission_excludes_default"}
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, "restriction"),
+        context={"source": SOURCE_RECONFIGURE, "subentry_id": left.subentry_id},
+    )
+    flow_id = result["flow_id"]
+    result = await hass.config_entries.subentries.async_configure(
+        flow_id, left.data | {"min_position": 45}
+    )
+    assert result["errors"] == {"base": "permission_excludes_default"}
+    result = await hass.config_entries.subentries.async_configure(
+        flow_id, left.data | {"min_position": 30}
+    )
+    assert result["reason"] == "reconfigure_successful"
+
+    await hass.async_block_till_done()
+    await command(hass, "close_cover")
+    assert calls[-1].data["service_data"]["position"] == 30
+    hass.states.async_set(WINDOW, "unavailable")
+    await hass.async_block_till_done()
+    await command(hass, "close_cover")
+    assert calls[-1].data["service_data"]["position"] == 40
+
+
+async def test_expired_permission_stops_motion(hass, configured, source_dispatch):
+    entry, calls = configured
+    await source_dispatch()
+    result = await parent_flow(hass, entry=entry, mode="stop", default_min_position=40)
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+    await rule(hass, entry, "Close fully", 0, 100, [window()], rule_type="permission")
+    await command(hass, "close_cover")
+    assert calls[-1].data["service_data"]["position"] == 0
+    hass.states.async_set(
+        SOURCE, "closing", {"current_position": 50, "supported_features": FEATURES}
+    )
+    await hass.async_block_till_done()
+    hass.states.async_remove(WINDOW)
+    await hass.async_block_till_done()
+    assert calls[-1].data["service"] == "stop_cover"
+    assert hass.states.get(WRAPPER).attributes["min_position"] == 40
 
 
 async def test_invalid_bounds_and_conditions_in_subentry(hass, configured):

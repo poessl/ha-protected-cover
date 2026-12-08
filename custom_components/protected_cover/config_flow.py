@@ -26,19 +26,24 @@ from homeassistant.helpers.selector import (
     TextSelector,
 )
 
-from .conditions import compile_rule
-from .protection import position
+from .conditions import compile_rule, default_bounds, rule_bounds
+from .protection import RuleType, position
 from .source import DOMAIN, resolve
 
 _LOGGER = logging.getLogger(__name__)
 
 
-def schema(fields: dict, suggested: Mapping[str, Any]) -> vol.Schema:
+def schema(
+    fields: dict, suggested: Mapping[str, Any], *, optional: tuple[str, ...] = ()
+) -> vol.Schema:
     return vol.Schema(
         {
-            vol.Required(key, description={"suggested_value": suggested[key]})
-            if key in suggested
-            else vol.Required(key): selector
+            (vol.Optional if key in optional else vol.Required)(
+                key,
+                description={"suggested_value": suggested[key]}
+                if key in suggested
+                else None,
+            ): selector
             for key, selector in fields.items()
         }
     )
@@ -73,6 +78,8 @@ class ProtectedCoverFlow(ConfigFlow, domain=DOMAIN):
             "violation_behavior": "clamp",
             "enforcement_mode": "passive",
             "failure_policy": "fail_closed",
+            "default_min_position": 0,
+            "default_max_position": 100,
         }
         if entry:
             values.update(entry.data)
@@ -81,6 +88,22 @@ class ProtectedCoverFlow(ConfigFlow, domain=DOMAIN):
                 values["source"] = source.entity_id
         if data is not None:
             values.update(data)
+            try:
+                default = default_bounds(values)
+            except ValueError as err:
+                errors["base"] = str(err)
+            else:
+                if entry:
+                    for subentry in entry.subentries.values():
+                        if (
+                            subentry.subentry_type == "restriction"
+                            and subentry.data.get("rule_type") == RuleType.PERMISSION
+                        ):
+                            try:
+                                rule_bounds(subentry.data, default)
+                            except ValueError:
+                                errors["base"] = "permission_excludes_default"
+                                break
             chosen = registry.async_get(data["source"])
             reactive = data["enforcement_mode"] != "passive"
             if chosen is None or not resolve(self.hass, chosen.id).available:
@@ -88,16 +111,6 @@ class ProtectedCoverFlow(ConfigFlow, domain=DOMAIN):
             elif reactive and not resolve(self.hass, chosen.id).reactive:
                 errors["source"] = "reactive_source"
             else:
-                if reactive and entry:
-                    for subentry in entry.subentries.values():
-                        try:
-                            rule = await compile_rule(
-                                self.hass, subentry.subentry_id, subentry.data, True
-                            )
-                        except Exception:
-                            errors["enforcement_mode"] = "unsupported_condition"
-                            break
-                        rule.checker.async_unload()
                 if any(
                     other is not entry
                     and other.data["source_entity_registry_id"] == chosen.id
@@ -109,6 +122,12 @@ class ProtectedCoverFlow(ConfigFlow, domain=DOMAIN):
                         key: value for key, value in data.items() if key != "source"
                     }
                     stored["source_entity_registry_id"] = chosen.id
+                    stored["default_min_position"] = position(
+                        values["default_min_position"]
+                    )
+                    stored["default_max_position"] = position(
+                        values["default_max_position"]
+                    )
                     await self.async_set_unique_id(chosen.id)
                     if entry:
                         result = self.async_update_and_abort(
@@ -127,6 +146,8 @@ class ProtectedCoverFlow(ConfigFlow, domain=DOMAIN):
                 {
                     "name": TextSelector(),
                     "source": EntitySelector({"filter": {"domain": "cover"}}),
+                    "default_min_position": POSITION_SELECTOR,
+                    "default_max_position": POSITION_SELECTOR,
                     "violation_behavior": SelectSelector(
                         {
                             "options": ["clamp", "reject"],
@@ -147,6 +168,7 @@ class ProtectedCoverFlow(ConfigFlow, domain=DOMAIN):
                     ),
                 },
                 values,
+                optional=("default_min_position", "default_max_position"),
             ),
             errors=errors,
         )
@@ -158,6 +180,11 @@ class PositionSelector(NumberSelector):
             return position(value)
         except ValueError as exc:
             raise vol.Invalid(str(exc)) from exc
+
+
+POSITION_SELECTOR = PositionSelector(
+    {"min": 0, "max": 100, "step": 1, "mode": NumberSelectorMode.BOX}
+)
 
 
 class StoredConditionSelector(ConditionSelector):
@@ -181,7 +208,12 @@ class RestrictionFlow(ConfigSubentryFlow):
     async def _form(self, step: str, data: dict | None) -> SubentryFlowResult:
         entry = self._get_entry()
         subentry = self._get_reconfigure_subentry() if step == "reconfigure" else None
-        values = {"enabled": True, "min_position": 0, "max_position": 100}
+        values = {
+            "enabled": True,
+            "rule_type": RuleType.RESTRICTION.value,
+            "min_position": 0,
+            "max_position": 100,
+        }
         if subentry:
             values.update(subentry.data)
         errors = {}
@@ -189,14 +221,17 @@ class RestrictionFlow(ConfigSubentryFlow):
             values.update(data)
             try:
                 cleaned = dict(data)
+                cleaned["rule_type"] = values["rule_type"]
                 for key in ("min_position", "max_position"):
                     cleaned[key] = position(data[key])
                 rule = await compile_rule(
-                    self.hass, "", cleaned, entry.data["enforcement_mode"] != "passive"
+                    self.hass, "", cleaned, default_bounds(entry.data)
                 )
+                rule.checker.async_unload()
+                rule_bounds(cleaned, default_bounds(entry.data))
             except Exception as err:
                 _LOGGER.warning(
-                    "Unable to validate restriction %s: %s",
+                    "Unable to validate rule %s: %s",
                     data.get("name"),
                     err,
                     exc_info=True,
@@ -209,31 +244,34 @@ class RestrictionFlow(ConfigSubentryFlow):
                         "invalid_position",
                         "invalid_bounds",
                         "empty_conditions",
-                        "unsupported_condition",
+                        "permission_excludes_default",
                     }
                     else "invalid_conditions"
                 )
             else:
-                rule.checker.async_unload()
                 if subentry:
                     return self.async_update_and_abort(
                         entry, subentry, title=data["name"], data=cleaned
                     )
                 return self.async_create_entry(title=data["name"], data=cleaned)
-        number = PositionSelector(
-            {"min": 0, "max": 100, "step": 1, "mode": NumberSelectorMode.BOX}
-        )
         return self.async_show_form(
             step_id=step,
             data_schema=schema(
                 {
                     "name": TextSelector(),
                     "enabled": BooleanSelector(),
-                    "min_position": number,
-                    "max_position": number,
+                    "rule_type": SelectSelector(
+                        {
+                            "options": [kind.value for kind in RuleType],
+                            "translation_key": "rule_type",
+                        }
+                    ),
+                    "min_position": POSITION_SELECTOR,
+                    "max_position": POSITION_SELECTOR,
                     "conditions": StoredConditionSelector(),
                 },
                 values,
+                optional=("rule_type",),
             ),
             errors=errors,
         )

@@ -9,7 +9,13 @@
           "source": "Quellabdeckung",
           "violation_behavior": "Anfragen außerhalb des Bereichs",
           "enforcement_mode": "Durchsetzungsmodus",
-          "failure_policy": "Verhalten bei Bedingungsfehlern"
+          "failure_policy": "Verhalten bei Bedingungsfehlern",
+          "default_min_position": "Standard-Mindestposition",
+          "default_max_position": "Standard-Höchstposition"
+        },
+        "data_description": {
+          "default_min_position": "Untere Grenze, bevor Regeln angewendet werden.",
+          "default_max_position": "Obere Grenze, bevor Regeln angewendet werden."
         }
       },
       "reconfigure": {
@@ -20,7 +26,13 @@
           "source": "Quellabdeckung",
           "violation_behavior": "Anfragen außerhalb des Bereichs",
           "enforcement_mode": "Durchsetzungsmodus",
-          "failure_policy": "Verhalten bei Bedingungsfehlern"
+          "failure_policy": "Verhalten bei Bedingungsfehlern",
+          "default_min_position": "Standard-Mindestposition",
+          "default_max_position": "Standard-Höchstposition"
+        },
+        "data_description": {
+          "default_min_position": "Untere Grenze, bevor Regeln angewendet werden.",
+          "default_max_position": "Obere Grenze, bevor Regeln angewendet werden."
         }
       }
     },
@@ -28,46 +40,54 @@
       "invalid_source": "Die Quelle muss eine registrierte Abdeckung mit nativer Positionssteuerung sein.",
       "reactive_source": "Reaktive Modi erfordern Stopp und zuverlässige Bewegungsrückmeldungen.",
       "duplicate_source": "Ein anderer Eintrag verwendet diese Quelle bereits.",
-      "unsupported_condition": "Diese Bedingung lässt sich im gewählten Modus nicht überwachen."
+      "invalid_bounds": "Die Mindestposition darf die Höchstposition nicht überschreiten.",
+      "invalid_position": "Verwende ganze Positionen von 0 bis 100.",
+      "permission_excludes_default": "Der Bereich jeder Freigabe muss den gesamten Standardbereich umfassen."
     }
   },
   "config_subentries": {
     "restriction": {
       "step": {
         "user": {
-          "title": "Einschränkung hinzufügen",
-          "description": "Wenn diese Bedingungen zutreffen, sind nur Positionen innerhalb des Bereichs einschließlich seiner Grenzen zulässig.",
+          "title": "Regel hinzufügen",
           "data": {
             "name": "Name",
             "enabled": "Aktiviert",
             "min_position": "Mindestposition",
             "max_position": "Höchstposition",
-            "conditions": "Bedingungen"
+            "conditions": "Bedingungen",
+            "rule_type": "Regeltyp"
+          },
+          "data_description": {
+            "rule_type": "Eine Einschränkung verkleinert den erlaubten Bereich. Eine Freigabe erweitert den Standardbereich, wenn ihre Bedingungen zutreffen. Einschränkungen gelten weiterhin."
           }
         },
         "reconfigure": {
-          "title": "Einschränkung bearbeiten",
-          "description": "Wenn diese Bedingungen zutreffen, sind nur Positionen innerhalb des Bereichs einschließlich seiner Grenzen zulässig.",
+          "title": "Regel bearbeiten",
           "data": {
             "name": "Name",
             "enabled": "Aktiviert",
             "min_position": "Mindestposition",
             "max_position": "Höchstposition",
-            "conditions": "Bedingungen"
+            "conditions": "Bedingungen",
+            "rule_type": "Regeltyp"
+          },
+          "data_description": {
+            "rule_type": "Eine Einschränkung verkleinert den erlaubten Bereich. Eine Freigabe erweitert den Standardbereich, wenn ihre Bedingungen zutreffen. Einschränkungen gelten weiterhin."
           }
         }
       },
       "error": {
-        "unsupported_condition": "Diese Bedingung lässt sich im gewählten Modus nicht überwachen.",
         "invalid_position": "Verwende ganze Positionen von 0 bis 100.",
         "invalid_bounds": "Die Mindestposition darf die Höchstposition nicht überschreiten.",
         "empty_conditions": "Füge mindestens eine Bedingung hinzu.",
-        "invalid_conditions": "Home Assistant konnte die Bedingungen nicht prüfen."
+        "invalid_conditions": "Home Assistant konnte die Bedingungen nicht prüfen.",
+        "permission_excludes_default": "Der Bereich jeder Freigabe muss den gesamten Standardbereich umfassen."
       },
       "initiate_flow": {
-        "user": "Einschränkung hinzufügen"
+        "user": "Regel hinzufügen"
       },
-      "entry_type": "Einschränkung"
+      "entry_type": "Regel"
     }
   },
   "selector": {
@@ -88,6 +108,12 @@
       "options": {
         "fail_closed": "Positionierung sperren",
         "activate_restriction": "Betroffene Einschränkungen aktivieren"
+      }
+    },
+    "rule_type": {
+      "options": {
+        "restriction": "Einschränkung",
+        "permission": "Freigabe"
       }
     }
   },

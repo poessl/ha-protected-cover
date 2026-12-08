@@ -16,14 +16,9 @@ Verified in Compose with Core **2026.12.0**, bundled frontend **20261125.4** and
 
 ## Condition support
 
-| Condition | Editing and compilation | Input health | Reactive detection |
-| --- | --- | --- | --- |
-| State, including multiple permitted states | Native | State, attribute and input-helper operands preflighted | State changes |
-| Numeric state, including entity thresholds | Native | Finite numbers required for values and threshold entities | State changes |
-| AND, OR, NOT | Native | Preflight covers enabled children, including branches that native evaluation could short-circuit | Union of child dependencies |
-| State duration, templates, time, sun, device and other integration conditions | Native selector and validation where the condition is available. May be rejected if HA compilation fails or selector data cannot be stored as JSON. | Indeterminate in passive mode | Unsupported in reactive modes |
+The native checker validates and evaluates conditions according to Home Assistant semantics. Protected Cover interprets an evaluation exception using the configured failure policy. See [Handle unavailable inputs](../README.md#handle-unavailable-inputs) for conditions that explicitly cover unavailable or missing entities.
 
-There is no polling fallback. Condition entity IDs follow native stored condition syntax. After renaming a condition input, verify its rule configuration. Source registry renames are tracked independently.
+Protected Cover calls `async_track_changes` on each enabled checker. If any checker for a cover reports `needs_polling`, that cover joins the shared one-second Core interval. Templates, time conditions and state durations can require polling. All enforcement modes support both native subscriptions and polling. Condition entity IDs follow native stored condition syntax. After renaming a condition input, verify its rule configuration. Source registry renames are tracked independently.
 
 ## Release verification
 

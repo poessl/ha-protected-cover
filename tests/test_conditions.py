@@ -50,33 +50,35 @@ async def test_nested_attributes_thresholds_and_disabled_children(hass):
                 ],
             }
         ),
-        True,
     )
     try:
-        assert checker.evaluate(hass).outcome == Outcome.MATCHED
+        assert checker.evaluate().outcome == Outcome.MATCHED
         with patch.object(
             type(checker.checker), "_async_check", side_effect=RuntimeError
         ):
-            assert checker.evaluate(hass).outcome == Outcome.INDETERMINATE
-        for bad in (None, "bad", "inf", "unknown", True):
+            assert checker.evaluate().outcome == Outcome.INDETERMINATE
+        for bad in (None, "unknown"):
             hass.states.async_set("sensor.value", "healthy", {"measure": bad})
-            assert checker.evaluate(hass).outcome == Outcome.INDETERMINATE
+            assert checker.evaluate().outcome == Outcome.NOT_MATCHED
+        hass.states.async_set("sensor.value", "healthy", {"measure": "bad"})
+        assert checker.evaluate().outcome == Outcome.INDETERMINATE
         hass.states.async_set("sensor.value", "healthy", {"measure": "2"})
-        assert checker.evaluate(hass).outcome == Outcome.NOT_MATCHED
+        assert checker.evaluate().outcome == Outcome.NOT_MATCHED
         hass.states.async_remove("input_number.limit")
-        assert checker.evaluate(hass).outcome == Outcome.INDETERMINATE
+        assert checker.evaluate().outcome == Outcome.INDETERMINATE
     finally:
         checker.checker.async_unload()
-    assert checker.evaluate(hass).outcome == Outcome.INDETERMINATE
+    assert checker.evaluate().outcome == Outcome.INDETERMINATE
 
 
-async def test_opaque_condition_policies(hass):
+async def test_template_uses_native_result(hass):
     config = data({"condition": "template", "value_template": "{{ false }}"})
-    with pytest.raises(ValueError, match="unsupported_condition"):
-        await compile_rule(hass, "opaque", config, True)
-    rule = await compile_rule(hass, "opaque", config, False)
-    assert rule.evaluate(hass).outcome == Outcome.INDETERMINATE
-    rule.checker.async_unload()
+    rule = await compile_rule(hass, "template", config)
+    try:
+        assert rule.checker.needs_polling
+        assert rule.evaluate().outcome == Outcome.NOT_MATCHED
+    finally:
+        rule.checker.async_unload()
 
 
 @pytest.mark.parametrize(
@@ -85,10 +87,10 @@ async def test_opaque_condition_policies(hass):
 )
 async def test_invalid_rule_config(hass, payload, reason):
     with pytest.raises(ValueError, match=reason):
-        await compile_rule(hass, "invalid", payload, False)
+        await compile_rule(hass, "invalid", payload)
 
 
-async def test_state_helper_operand_and_duration_limitation(hass):
+async def test_state_helper_operand_and_duration(hass):
     hass.states.async_set("sensor.value", "open")
     hass.states.async_set("input_text.expected", "open")
     config = data(
@@ -98,34 +100,20 @@ async def test_state_helper_operand_and_duration_limitation(hass):
             "state": "input_text.expected",
         }
     )
-    rule = await compile_rule(hass, "helper", config, True)
+    rule = await compile_rule(hass, "helper", config)
     try:
-        assert rule.evaluate(hass).outcome == Outcome.MATCHED
+        assert rule.evaluate().outcome == Outcome.MATCHED
         hass.states.async_set("input_text.expected", "unavailable")
-        assert rule.evaluate(hass).outcome == Outcome.INDETERMINATE
+        assert rule.evaluate().outcome == Outcome.NOT_MATCHED
     finally:
         rule.checker.async_unload()
     config["conditions"][0]["state"] = "open"
     config["conditions"][0]["for"] = {"seconds": 2}
-    with pytest.raises(ValueError, match="unsupported_condition"):
-        await compile_rule(hass, "duration", config, True)
-
-
-async def test_templated_enabled_is_untrackable(hass):
-    with pytest.raises(ValueError, match="unsupported_condition"):
-        await compile_rule(
-            hass,
-            "dynamic",
-            data(
-                {
-                    "condition": "state",
-                    "entity_id": "sensor.value",
-                    "state": "on",
-                    "enabled": "{{ true }}",
-                }
-            ),
-            True,
-        )
+    duration = await compile_rule(hass, "duration", config)
+    try:
+        assert duration.checker.needs_polling
+    finally:
+        duration.checker.async_unload()
 
 
 async def test_failure_logs_change_and_recovery(hass, caplog):
@@ -134,23 +122,22 @@ async def test_failure_logs_change_and_recovery(hass, caplog):
         hass,
         "logging",
         data({"condition": "numeric_state", "entity_id": "sensor.value", "above": 3}),
-        True,
     )
     try:
-        assert rule.evaluate(hass).outcome == Outcome.INDETERMINATE
-        assert "sensor.value: entity missing" in caplog.text
+        assert rule.evaluate().outcome == Outcome.INDETERMINATE
+        assert "unknown entity sensor.value" in caplog.text
         warnings = [
             record for record in caplog.records if record.levelname == "WARNING"
         ]
-        rule.evaluate(hass)
+        rule.evaluate()
         assert len(
             [record for record in caplog.records if record.levelname == "WARNING"]
         ) == len(warnings)
         hass.states.async_set("sensor.value", "bad")
-        rule.evaluate(hass)
-        assert "expected a finite number, got 'bad'" in caplog.text
+        rule.evaluate()
+        assert "state 'bad' cannot be processed as a number" in caplog.text
         hass.states.async_set("sensor.value", "4")
-        assert rule.evaluate(hass).outcome == Outcome.MATCHED
+        assert rule.evaluate().outcome == Outcome.MATCHED
         assert "evaluation recovered" in caplog.text
         caplog.clear()
         with patch.object(
@@ -158,8 +145,8 @@ async def test_failure_logs_change_and_recovery(hass, caplog):
             "_async_check",
             side_effect=RuntimeError("broken checker"),
         ):
-            rule.evaluate(hass)
-            rule.evaluate(hass)
+            rule.evaluate()
+            rule.evaluate()
         warnings = [
             record for record in caplog.records if record.levelname == "WARNING"
         ]
@@ -167,21 +154,7 @@ async def test_failure_logs_change_and_recovery(hass, caplog):
         assert warnings[0].exc_info[0] is RuntimeError
         assert "Rule (logging)" in warnings[0].message
         assert "broken checker" in warnings[0].message
-        assert rule.evaluate(hass).outcome == Outcome.MATCHED
+        assert rule.evaluate().outcome == Outcome.MATCHED
         assert "evaluation recovered" in caplog.text
-    finally:
-        rule.checker.async_unload()
-
-
-async def test_unsupported_condition_warning_explains_type(hass, caplog):
-    rule = await compile_rule(
-        hass,
-        "opaque",
-        data({"condition": "template", "value_template": "{{ false }}"}),
-        False,
-    )
-    try:
-        rule.evaluate(hass)
-        assert "unsupported condition type 'template'" in caplog.text
     finally:
         rule.checker.async_unload()
