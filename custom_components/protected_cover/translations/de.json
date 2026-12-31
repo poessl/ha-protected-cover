@@ -11,11 +11,13 @@
           "enforcement_mode": "Durchsetzungsmodus",
           "failure_policy": "Verhalten bei Bedingungsfehlern",
           "default_min_position": "Standard-Mindestposition",
-          "default_max_position": "Standard-Höchstposition"
+          "default_max_position": "Standard-Höchstposition",
+          "movement_timeout": "Zeitlimit für Fahrbefehle"
         },
         "data_description": {
           "default_min_position": "Untere Grenze, bevor Regeln angewendet werden.",
-          "default_max_position": "Obere Grenze, bevor Regeln angewendet werden."
+          "default_max_position": "Obere Grenze, bevor Regeln angewendet werden.",
+          "movement_timeout": "Wartezeit für die Antwort des Quell-Rollladens auf einen Fahrbefehl (1 bis 30 Sekunden, Standard 3 Sekunden)."
         }
       },
       "reconfigure": {
@@ -28,11 +30,13 @@
           "enforcement_mode": "Durchsetzungsmodus",
           "failure_policy": "Verhalten bei Bedingungsfehlern",
           "default_min_position": "Standard-Mindestposition",
-          "default_max_position": "Standard-Höchstposition"
+          "default_max_position": "Standard-Höchstposition",
+          "movement_timeout": "Zeitlimit für Fahrbefehle"
         },
         "data_description": {
           "default_min_position": "Untere Grenze, bevor Regeln angewendet werden.",
-          "default_max_position": "Obere Grenze, bevor Regeln angewendet werden."
+          "default_max_position": "Obere Grenze, bevor Regeln angewendet werden.",
+          "movement_timeout": "Wartezeit für die Antwort des Quell-Rollladens auf einen Fahrbefehl (1 bis 30 Sekunden, Standard 3 Sekunden)."
         }
       }
     },
@@ -42,7 +46,8 @@
       "duplicate_source": "Ein anderer Eintrag verwendet diese Quelle bereits.",
       "invalid_bounds": "Die Mindestposition darf die Höchstposition nicht überschreiten.",
       "invalid_position": "Verwende ganze Positionen von 0 bis 100.",
-      "permission_excludes_default": "Der Bereich jeder Freigabe muss den gesamten Standardbereich umfassen."
+      "permission_excludes_default": "Der Bereich jeder Freigabe muss den gesamten Standardbereich umfassen.",
+      "invalid_movement_timeout": "Das Zeitlimit muss zwischen 1 und 30 Sekunden liegen."
     }
   },
   "config_subentries": {
@@ -150,6 +155,9 @@
     },
     "invalid_position": {
       "message": "Verwende eine ganze Position von 0 bis 100."
+    },
+    "source_busy": {
+      "message": "Die Quelle verarbeitet noch einen Fahr- oder Stoppbefehl."
     }
   }
 }

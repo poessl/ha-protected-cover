@@ -1,8 +1,10 @@
+import asyncio
 from datetime import timedelta
 from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
+from homeassistant.components.cover import DATA_COMPONENT
 from homeassistant.components.cover import CoverEntityFeature as Feature
 from homeassistant.config_entries import SOURCE_RECONFIGURE, SOURCE_USER
 from homeassistant.core import Context
@@ -328,37 +330,56 @@ async def test_explicit_target_with_unknown_position_and_activate_failure(
 async def test_user_stop_preempts_queued_motion(
     hass, configured, source_dispatch, monkeypatch
 ):
-    import asyncio
-
     entry, calls = configured
     await source_dispatch()
     runtime = entry.runtime_data
+    source = hass.data[DATA_COMPONENT].get_entity(SOURCE)
     started, release = asyncio.Event(), asyncio.Event()
-    real_send = runtime._send
+    follow_up, release_follow_up = asyncio.Event(), asyncio.Event()
+    order = []
 
-    async def delayed_send(service, *args):
-        if service == "set_cover_position":
+    async def set_position(self, **kwargs):
+        target = kwargs["position"]
+        if target == 20:
             started.set()
             await release.wait()
-        await real_send(service, *args)
+        order.append(target)
 
-    monkeypatch.setattr(runtime, "_send", delayed_send)
-    first = asyncio.create_task(runtime.move(20, None))
-    await started.wait()
-    second = asyncio.create_task(runtime.move(30, None))
-    await asyncio.sleep(0)
-    stop = asyncio.create_task(runtime.stop(None))
-    await asyncio.sleep(0)
-    release.set()
-    await first
-    with pytest.raises(HomeAssistantError, match="superseded"):
-        await second
-    await stop
+    async def stop_cover(self, **kwargs):
+        order.append("stop")
+        if order.count("stop") == 2:
+            follow_up.set()
+            await release_follow_up.wait()
+
+    monkeypatch.setattr(type(source), "async_set_cover_position", set_position)
+    monkeypatch.setattr(type(source), "async_stop_cover", stop_cover)
+    async with asyncio.timeout(2):
+        first = asyncio.create_task(runtime.move(20, None))
+        await started.wait()
+        second = asyncio.create_task(runtime.move(30, None))
+        await asyncio.sleep(0)
+        await runtime.stop(None)
+        # A second user request while the follow-up is pending shares the same Stop.
+        await runtime.stop(None)
+        assert order == ["stop"]
+        latest = asyncio.create_task(runtime.move(40, None))
+        release.set()
+        await first
+        with pytest.raises(HomeAssistantError, match="superseded"):
+            await second
+        await follow_up.wait()
+        assert not latest.done()
+        assert order == ["stop", 20, "stop"]
+        release_follow_up.set()
+        await latest
     await hass.async_block_till_done()
     assert [call.data["service"] for call in calls] == [
         "set_cover_position",
         "stop_cover",
+        "stop_cover",
+        "set_cover_position",
     ]
+    assert order == ["stop", 20, "stop", 40]
 
 
 async def parent_flow(
@@ -379,6 +400,210 @@ async def parent_flow(
             **options,
         },
     )
+
+
+async def test_movement_timeout_retains_in_flight_command(
+    hass, configured, source_dispatch, monkeypatch, caplog
+):
+    entry, _ = configured
+    await source_dispatch()
+    runtime = entry.runtime_data
+    source = hass.data[DATA_COMPONENT].get_entity(SOURCE)
+    assert runtime.movement_timeout == 3
+    result = await parent_flow(hass, entry=entry, movement_timeout=float("nan"))
+    assert result["errors"] == {"movement_timeout": "invalid_movement_timeout"}
+    result = await parent_flow(hass, entry=entry, movement_timeout=1)
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+    assert runtime.movement_timeout == 1
+    release, follow_up = asyncio.Event(), asyncio.Event()
+    order = []
+
+    async def set_position(self, **kwargs):
+        await release.wait()
+        order.append("move")
+
+    async def stop_cover(self, **kwargs):
+        order.append("stop")
+        if order.count("stop") == 2:
+            follow_up.set()
+
+    monkeypatch.setattr(type(source), "async_set_cover_position", set_position)
+    monkeypatch.setattr(type(source), "async_stop_cover", stop_cover)
+    try:
+        async with asyncio.timeout(3):
+            with pytest.raises(HomeAssistantError, match="complete the command"):
+                await command(hass, "close_cover")
+            assert "timed out after 1s for cover.fixture (position=0)" in caplog.text
+            with pytest.raises(HomeAssistantError, match="still processing"):
+                await command(hass, "open_cover")
+            await hass.services.async_call(
+                "cover", "stop_cover", {"entity_id": WRAPPER}, blocking=True
+            )
+            assert order == ["stop"]
+            release.set()
+            await follow_up.wait()
+    finally:
+        release.set()
+    assert order == ["stop", "move", "stop"]
+
+
+async def test_reactive_stop_dispatches_during_movement(
+    hass, configured, source_dispatch, monkeypatch
+):
+    entry, _ = configured
+    await source_dispatch()
+    result = await parent_flow(hass, entry=entry, mode="stop")
+    assert result["reason"] == "reconfigure_successful"
+    hass.states.async_set(WINDOW, "closed")
+    await rule(hass, entry, "Window", 40, 100, [window()])
+    source = hass.data[DATA_COMPONENT].get_entity(SOURCE)
+    started, release = asyncio.Event(), asyncio.Event()
+    first_stop, follow_up = asyncio.Event(), asyncio.Event()
+    order = []
+
+    async def set_position(self, **kwargs):
+        started.set()
+        await release.wait()
+        order.append("move")
+
+    async def stop_cover(self, **kwargs):
+        order.append("stop")
+        if not first_stop.is_set():
+            first_stop.set()
+        else:
+            follow_up.set()
+
+    monkeypatch.setattr(type(source), "async_set_cover_position", set_position)
+    monkeypatch.setattr(type(source), "async_stop_cover", stop_cover)
+    async with asyncio.timeout(2):
+        move = asyncio.create_task(command(hass, "close_cover"))
+        await started.wait()
+        hass.states.async_set(WINDOW, "open")
+        await first_stop.wait()
+        assert not move.done()
+        release.set()
+        await move
+        await follow_up.wait()
+    assert order == ["stop", "move", "stop"]
+    assert hass.states.get(WRAPPER).attributes["last_action"] == "automatic_stop"
+
+
+async def test_timed_out_stop_keeps_its_place_before_later_movement(
+    hass, configured, source_dispatch, monkeypatch, caplog
+):
+    entry, calls = configured
+    await source_dispatch()
+    runtime = entry.runtime_data
+    source = hass.data[DATA_COMPONENT].get_entity(SOURCE)
+    result = await parent_flow(hass, entry=entry, movement_timeout=1)
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+    release = asyncio.Event()
+
+    async def stop_cover(self, **kwargs):
+        await release.wait()
+
+    monkeypatch.setattr(type(source), "async_stop_cover", stop_cover)
+    monkeypatch.setattr("custom_components.protected_cover.runtime.STOP_TIMEOUT", 0.01)
+    try:
+        async with asyncio.timeout(2):
+            with pytest.raises(HomeAssistantError, match="complete the command"):
+                await runtime.stop(None)
+            assert "Source command stop_cover timed out" in caplog.text
+            with pytest.raises(HomeAssistantError, match="still processing"):
+                await runtime.move(20, None)
+            newer = asyncio.create_task(runtime.move(20, None))
+            await asyncio.sleep(0)
+            assert not newer.done()
+            assert [call.data["service"] for call in calls] == ["stop_cover"]
+            release.set()
+            await newer
+    finally:
+        release.set()
+    await hass.async_block_till_done()
+    assert [call.data["service"] for call in calls] == [
+        "stop_cover",
+        "set_cover_position",
+    ]
+
+
+@pytest.mark.parametrize("replace_source", [False, True])
+async def test_follow_up_stop_rechecks_source(
+    hass, configured, source_dispatch, monkeypatch, caplog, replace_source
+):
+    entry, calls = configured
+    await source_dispatch()
+    runtime = entry.runtime_data
+    source = hass.data[DATA_COMPONENT].get_entity(SOURCE)
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def set_position(self, **kwargs):
+        started.set()
+        await release.wait()
+
+    monkeypatch.setattr(type(source), "async_set_cover_position", set_position)
+    try:
+        async with asyncio.timeout(2):
+            move = asyncio.create_task(runtime.move(20, None))
+            await started.wait()
+            await runtime.stop(None)
+            pending_stop = runtime._pending_stop
+            assert pending_stop is not None
+            if replace_source:
+                er.async_get(hass).async_get_or_create(
+                    "cover", "cover", "second", suggested_object_id="second"
+                )
+                hass.states.async_set(
+                    "cover.second", "open", {"supported_features": FEATURES}
+                )
+                result = await parent_flow(hass, entry=entry, source="cover.second")
+                assert result["reason"] == "reconfigure_successful"
+            else:
+                source._attr_supported_features = Feature.SET_POSITION
+                source.async_write_ha_state()
+            release.set()
+            await move
+            await pending_stop.finished
+    finally:
+        release.set()
+    assert [call.data["service"] for call in calls] == [
+        "set_cover_position",
+        "stop_cover",
+    ]
+    assert (
+        "Source unavailable for follow-up Stop" in caplog.text
+    ) is not replace_source
+
+
+@pytest.mark.parametrize("mode,action", [("stop", "stop"), ("corrective", "move")])
+async def test_failure_during_reactive_dispatch(
+    hass, configured, source_dispatch, monkeypatch, mode, action
+):
+    entry, _ = configured
+    await source_dispatch()
+    result = await parent_flow(hass, entry=entry, mode=mode)
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+    source = hass.data[DATA_COMPONENT].get_entity(SOURCE)
+    attempts = []
+
+    async def failed_stop(self, **kwargs):
+        attempts.append("stop")
+        raise HomeAssistantError("Fixture refused Stop")
+
+    async def failed_move(self, **kwargs):
+        attempts.append("move")
+        raise HomeAssistantError("Fixture refused movement")
+
+    monkeypatch.setattr(type(source), "async_stop_cover", failed_stop)
+    monkeypatch.setattr(type(source), "async_set_cover_position", failed_move)
+    if mode == "stop":
+        source._attr_is_closing = True
+        source.async_write_ha_state()
+    await rule(hass, entry, "Window", 70, 100, [window()])
+    assert attempts == [action]
+    assert hass.states.get(WRAPPER).attributes["last_action"] == "source_failure"
 
 
 async def test_polling_is_shared_across_covers(hass, configured, monkeypatch):

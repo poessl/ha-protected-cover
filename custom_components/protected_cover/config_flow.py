@@ -28,6 +28,7 @@ from homeassistant.helpers.selector import (
 
 from .conditions import compile_rule, default_bounds, rule_bounds
 from .protection import RuleType, position
+from .runtime import DEFAULT_MOVEMENT_TIMEOUT, MAX_MOVEMENT_TIMEOUT
 from .source import DOMAIN, resolve
 
 _LOGGER = logging.getLogger(__name__)
@@ -80,6 +81,7 @@ class ProtectedCoverFlow(ConfigFlow, domain=DOMAIN):
             "failure_policy": "fail_closed",
             "default_min_position": 0,
             "default_max_position": 100,
+            "movement_timeout": DEFAULT_MOVEMENT_TIMEOUT,
         }
         if entry:
             values.update(entry.data)
@@ -88,6 +90,11 @@ class ProtectedCoverFlow(ConfigFlow, domain=DOMAIN):
                 values["source"] = source.entity_id
         if data is not None:
             values.update(data)
+            timeout = values["movement_timeout"]
+            if not isinstance(timeout, (int, float)) or not (
+                1 <= timeout <= MAX_MOVEMENT_TIMEOUT
+            ):
+                errors["movement_timeout"] = "invalid_movement_timeout"
             try:
                 default = default_bounds(values)
             except ValueError as err:
@@ -128,6 +135,7 @@ class ProtectedCoverFlow(ConfigFlow, domain=DOMAIN):
                     stored["default_max_position"] = position(
                         values["default_max_position"]
                     )
+                    stored["movement_timeout"] = timeout
                     await self.async_set_unique_id(chosen.id)
                     if entry:
                         result = self.async_update_and_abort(
@@ -148,6 +156,14 @@ class ProtectedCoverFlow(ConfigFlow, domain=DOMAIN):
                     "source": EntitySelector({"filter": {"domain": "cover"}}),
                     "default_min_position": POSITION_SELECTOR,
                     "default_max_position": POSITION_SELECTOR,
+                    "movement_timeout": NumberSelector(
+                        {
+                            "min": 1,
+                            "max": MAX_MOVEMENT_TIMEOUT,
+                            "mode": NumberSelectorMode.BOX,
+                            "unit_of_measurement": "s",
+                        }
+                    ),
                     "violation_behavior": SelectSelector(
                         {
                             "options": ["clamp", "reject"],
@@ -168,7 +184,11 @@ class ProtectedCoverFlow(ConfigFlow, domain=DOMAIN):
                     ),
                 },
                 values,
-                optional=("default_min_position", "default_max_position"),
+                optional=(
+                    "default_min_position",
+                    "default_max_position",
+                    "movement_timeout",
+                ),
             ),
             errors=errors,
         )

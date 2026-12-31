@@ -39,6 +39,7 @@ Commands sent to the original cover, including through other integrations, bypas
 | **Name** | The name you'll see for the new cover in Home Assistant. |
 | **Source cover** | The original cover that reports position and receives commands. |
 | **Default minimum / maximum position** | Allowed range before conditional rules. Existing covers default to 0–100%. |
+| **Movement command timeout** | How long to wait for the source to respond to a positioning command, from 1 to 30 seconds. Defaults to 3 seconds. |
 | **Out-of-range requests → Clamp** | Move to the nearest allowed position. With a 40–70% range, Open moves the cover to 70%. |
 | **Out-of-range requests → Reject** | Decline the request. The cover may continue moving if it received an earlier command. |
 | **Enforcement mode → Passive** | Check restrictions when you send a command. If a condition changes mid-move, the cover keeps going. |
@@ -54,6 +55,8 @@ Choose **Add rule**, select **Restriction** or **Permission**, and set its **Min
 Use **Conditions** to choose when the restriction applies. Every condition in the list must match. Put alternatives in an **Or** group to match any of them. Turn off **Enabled** to pause a restriction.
 
 When multiple restrictions apply, their ranges must overlap. If they share no allowed position, the wrapper reports a **conflict** and blocks positioning. If Home Assistant raises an evaluation error, the restriction is **indeterminate** and your condition failure policy applies. You can still send Stop if the source supports it.
+
+Stop is sent immediately. If a movement command is already in flight, Protected Cover sends one follow-up Stop after the source service call finishes and before sending a newer move. A movement timeout ends the caller's wait, and the source may still apply the command. While a source call stays pending, Protected Cover can report that it is still processing a command. The follow-up assumes that the source has applied or ordered the older command when its service call returns.
 
 | Restriction | Condition | Allowed range |
 | --- | --- | --- |

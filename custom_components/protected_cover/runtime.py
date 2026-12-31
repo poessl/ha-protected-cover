@@ -23,7 +23,9 @@ from .protection import Bounds, bounds, evaluate
 from .source import DOMAIN, MOVING, STATIONARY, Source, resolve
 
 _LOGGER = logging.getLogger(__name__)
-DISPATCH_TIMEOUT = 3
+DEFAULT_MOVEMENT_TIMEOUT = 3
+MAX_MOVEMENT_TIMEOUT = 30
+STOP_TIMEOUT = 3
 
 
 @dataclass(frozen=True)
@@ -34,7 +36,22 @@ class Snapshot:
     failure: str
     default_min: object
     default_max: object
+    movement_timeout: float
     rules: tuple[tuple[str, dict[str, Any]], ...]
+
+
+@dataclass(frozen=True)
+class Movement:
+    source_id: str
+    target: int
+    task: asyncio.Task[None]
+
+
+@dataclass(frozen=True)
+class StopRequest:
+    source_id: str
+    immediate: asyncio.Future[None]
+    finished: asyncio.Task[None]
 
 
 def error(reason: str) -> HomeAssistantError:
@@ -92,7 +109,8 @@ class Runtime:
         self._lock = asyncio.Lock()
         self._generation = 0
         self._intent = 0
-        self._stop_pending = 0
+        self._movement: Movement | None = None
+        self._stop_request: StopRequest | None = None
         self._closed = False
         self._failed_config = False
         self._stopped = False
@@ -119,6 +137,7 @@ class Runtime:
             data["failure_policy"],
             data.get("default_min_position", 0),
             data.get("default_max_position", 100),
+            self.movement_timeout,
             tuple(
                 (subentry.subentry_id, deepcopy(dict(subentry.data)))
                 for subentry in self.entry.subentries.values()
@@ -129,6 +148,32 @@ class Runtime:
     @property
     def mode(self) -> str:
         return self.entry.data["enforcement_mode"]
+
+    @property
+    def movement_timeout(self) -> float:
+        return self.entry.data.get("movement_timeout", DEFAULT_MOVEMENT_TIMEOUT)
+
+    @property
+    def _pending_stop(self) -> StopRequest | None:
+        stop = self._stop_request
+        if (
+            stop is not None
+            and not stop.finished.done()
+            and stop.source_id == self.entry.data["source_entity_registry_id"]
+        ):
+            return stop
+        return None
+
+    @property
+    def _current_movement(self) -> Movement | None:
+        move = self._movement
+        if (
+            move is not None
+            and not move.task.done()
+            and move.source_id == self.entry.data["source_entity_registry_id"]
+        ):
+            return move
+        return None
 
     @property
     def block(self) -> str | None:
@@ -296,19 +341,15 @@ class Runtime:
         self._dirty = True
         if not self._task or self._task.done():
             self._task = self.hass.async_create_task(
-                self._react(), "protected cover policy check"
+                self._react(), "protected cover policy check", eager_start=False
             )
 
     async def _react(self) -> None:
         while self._dirty and not self._closed:
             self._dirty = False
-            async with self._lock:
-                if self._closed:
-                    return
-                self._refresh()
-                self.publish()
-                if self.mode == "passive" or self._stop_pending:
-                    continue
+            self._refresh()
+            self.publish()
+            if self.mode != "passive" and not self._pending_stop:
                 try:
                     await self._enforce()
                 except HomeAssistantError:
@@ -317,10 +358,12 @@ class Runtime:
     async def _enforce(self) -> None:
         source, bounds = self.source, self.policy.bounds
         actual = source.actual
-        moving_or_pending = source.motion in MOVING or self.target is not None
+        movement = self._current_movement
+        target = movement.target if movement is not None else self.target
+        moving_or_pending = source.motion in MOVING or target is not None
         if moving_or_pending:
-            if self.target is not None:
-                unsafe = not bounds.contains(self.target)
+            if target is not None:
+                unsafe = not bounds.contains(target)
                 if actual is None and bounds != self._target_bounds:
                     unsafe = True
                 elif (
@@ -341,14 +384,9 @@ class Runtime:
                 )
                 unsafe |= actual is not None and not bounds.contains(actual)
             if (self.block or unsafe) and source.stop and not self._stopped:
-                self._stopped = True
-                self._awaiting_stationary = source.state
                 self._intent += 1
-                try:
-                    await self._send("stop_cover", Context(), "automatic_stop")
-                except HomeAssistantError:
-                    self._stop_failed = True
-                    raise
+                stop = self._start_stop(Context(), "automatic_stop")
+                await asyncio.shield(stop.immediate)
             return
         if (
             self.mode == "corrective"
@@ -363,18 +401,29 @@ class Runtime:
             and not bounds.contains(actual)
         ):
             self._corrected = True
-            await self._send(
-                "set_cover_position", Context(), "corrected", bounds.clamp(actual)
+            self.entry.async_create_task(
+                self.hass, self._correct(bounds.clamp(actual)), "correct cover position"
             )
+
+    async def _correct(self, target: int) -> None:
+        try:
+            await self._send_move(Context(), "corrected", target)
+        except HomeAssistantError:
+            pass
 
     async def move(self, requested: int, context: Context | None) -> int:
         intent = self._intent
         source_before_wait = self.entry.data["source_entity_registry_id"]
         async with self._lock:
+            if intent == self._intent and (stop := self._pending_stop):
+                done, _ = await asyncio.wait(
+                    (stop.finished,), timeout=self.movement_timeout
+                )
+                if not done:
+                    raise error("source_busy")
             self._refresh()
             if (
                 intent != self._intent
-                or self._stop_pending
                 or source_before_wait != self.entry.data["source_entity_registry_id"]
             ):
                 raise error("superseded")
@@ -383,6 +432,8 @@ class Runtime:
                 self.action = reason
                 self.publish()
                 raise error(reason)
+            if self._current_movement:
+                raise error("source_busy")
             target, reason = self.policy.target(
                 requested, self.entry.data["violation_behavior"]
             )
@@ -402,84 +453,213 @@ class Runtime:
             self._stopped = False
             self._stop_failed = False
             self._awaiting_stationary = None
-            try:
-                await self._send(
-                    "set_cover_position", context or Context(), reason, target
-                )
-            finally:
-                self.changed()
+            await self._send_move(context or Context(), reason, target)
             return target
 
     async def stop(self, context: Context | None) -> None:
         self._intent += 1
-        self._stop_pending += 1
+        self._refresh()
         self._suppressed = True
-        source_before_wait = self.entry.data["source_entity_registry_id"]
+        if self._closed or not self.source.stop:
+            raise error("stop_unavailable")
+        stop = self._pending_stop or self._start_stop(context or Context(), "stopped")
+        await asyncio.shield(stop.immediate)
+
+    @callback
+    def _start_stop(self, context: Context, reason: str) -> StopRequest:
+        source_id = self.entry.data["source_entity_registry_id"]
+        movement = self._current_movement
+        self._stopped = True
+        if self.source.motion in MOVING or self.target is not None or movement:
+            self._awaiting_stationary = self.source.state
+        self.target = None
+        self._target_context = None
+        immediate = self.hass.loop.create_future()
+        immediate.add_done_callback(self._consume_result)
+        finished = self.entry.async_create_background_task(
+            self.hass,
+            self._stop_sequence(source_id, context, reason, immediate, movement),
+            "send cover Stop",
+        )
+        self._stop_request = StopRequest(source_id, immediate, finished)
+        return self._stop_request
+
+    @staticmethod
+    def _consume_result(task: asyncio.Future[None]) -> None:
+        if not task.cancelled():
+            task.exception()
+
+    async def _stop_sequence(
+        self,
+        source_id: str,
+        context: Context,
+        reason: str,
+        immediate: asyncio.Future[None],
+        movement: Movement | None,
+    ) -> None:
         try:
-            async with asyncio.timeout(DISPATCH_TIMEOUT + 0.5):
-                await self._lock.acquire()
-        except BaseException as exc:
-            self._stop_pending -= 1
-            if isinstance(exc, TimeoutError):
-                raise error("source_failure") from exc
-            raise
-        try:
-            self._refresh()
-            self._suppressed = True
-            if (
-                self._closed
-                or not self.source.stop
-                or source_before_wait != self.entry.data["source_entity_registry_id"]
-            ):
-                raise error("stop_unavailable")
-            self._stopped = True
-            if self.source.motion in MOVING or self.target is not None:
-                self._awaiting_stationary = self.source.state
-            try:
-                await self._send("stop_cover", context or Context(), "stopped")
-            except HomeAssistantError:
-                self._stop_failed = True
-                raise
+            await self._send_stop(source_id, context, reason, immediate)
+            if movement is not None:
+                # The caller may have timed out. Use the actual service completion.
+                await asyncio.wait((movement.task,))
+                await self._send_stop(source_id, context, reason)
         finally:
-            self._lock.release()
-            self._stop_pending -= 1
+            if not immediate.done():
+                immediate.cancel()
             self.changed()
 
-    async def _send(
-        self, service: str, context: Context, reason: str, target: int | None = None
+    async def _send_stop(
+        self,
+        source_id: str,
+        context: Context,
+        reason: str,
+        response: asyncio.Future[None] | None = None,
     ) -> None:
-        data: dict[str, Any] = {"entity_id": self.source.entity_id}
+        source = resolve(self.hass, source_id)
+        if self._closed or source_id != self.entry.data["source_entity_registry_id"]:
+            return
+        if not source.stop:
+            if response is not None:
+                response.set_exception(error("stop_unavailable"))
+            else:
+                _LOGGER.warning(
+                    "Source unavailable for follow-up Stop on %s", self.entry.title
+                )
+            return
+        assert source.entity_id is not None
+
+        def timed_out() -> None:
+            _LOGGER.warning(
+                "Source command stop_cover timed out after %gs for %s",
+                STOP_TIMEOUT,
+                source.entity_id,
+            )
+            self._stop_result(source_id, "source_failure", failed=True)
+            if response is not None:
+                response.set_exception(error("source_failure"))
+
+        deadline = self.hass.loop.call_later(STOP_TIMEOUT, timed_out)
+        try:
+            await self._dispatch(source.entity_id, "stop_cover", context, reason)
+        except Exception as exc:
+            _LOGGER.warning(
+                "Source command stop_cover failed for %s",
+                source.entity_id,
+                exc_info=True,
+            )
+            self._stop_result(source_id, "source_failure", failed=True)
+            if response is not None and not response.done():
+                failure = error("source_failure")
+                failure.__cause__ = exc
+                response.set_exception(failure)
+        else:
+            self._stop_result(source_id, reason, failed=False)
+            if response is not None and not response.done():
+                response.set_result(None)
+        finally:
+            deadline.cancel()
+
+    @callback
+    def _stop_result(self, source_id: str, reason: str, *, failed: bool) -> None:
+        if (
+            not self._closed
+            and source_id == self.entry.data["source_entity_registry_id"]
+        ):
+            self._stop_failed = failed
+            self.action = reason
+            self.publish()
+
+    async def _send_move(self, context: Context, reason: str, target: int) -> None:
+        source_id = self.entry.data["source_entity_registry_id"]
+        entity_id = self.source.entity_id
+        assert entity_id is not None
+        intent = self._intent
+        timeout = self.movement_timeout
+        self.target = target
+        self._target_bounds = self.policy.bounds
+        self._target_context = context.id
+        task = self.entry.async_create_background_task(
+            self.hass,
+            self._dispatch(entity_id, "set_cover_position", context, reason, target),
+            "send cover movement",
+        )
+        self._movement = Movement(source_id, target, task)
+        deadline = asyncio.timeout(timeout)
+        try:
+            async with deadline:
+                await asyncio.shield(task)
+        except Exception as exc:
+            if deadline.expired():
+                _LOGGER.warning(
+                    "Source command set_cover_position timed out after %gs for %s (position=%s)",
+                    timeout,
+                    entity_id,
+                    target,
+                )
+            else:
+                _LOGGER.warning(
+                    "Source command set_cover_position failed for %s (position=%s)",
+                    entity_id,
+                    target,
+                    exc_info=True,
+                )
+            if (
+                intent == self._intent
+                and self._movement
+                and self._movement.task is task
+            ):
+                self.action = "source_failure"
+                self.publish()
+            raise error("source_failure") from exc
+        else:
+            if (
+                intent == self._intent
+                and self._movement
+                and self._movement.task is task
+            ):
+                self.action = reason
+                self.publish()
+        finally:
+            if task.done():
+                self._movement_finished(task)
+            else:
+                task.add_done_callback(self._movement_finished)
+
+    @callback
+    def _movement_finished(self, task: asyncio.Task[None]) -> None:
+        failed = task.cancelled() or task.exception() is not None
+        if self._movement is not None and self._movement.task is task:
+            if (
+                failed
+                and self._movement.source_id
+                == self.entry.data["source_entity_registry_id"]
+            ):
+                self.target = None
+                self._target_context = None
+            self._movement = None
+            self.changed()
+
+    async def _dispatch(
+        self,
+        entity_id: str,
+        service: str,
+        context: Context,
+        reason: str,
+        target: int | None = None,
+    ) -> None:
+        data: dict[str, Any] = {"entity_id": entity_id}
         if target is not None:
             data["position"] = target
         _LOGGER.debug(
             "Sending source command %s to %s (position=%s, reason=%s)",
             service,
-            self.source.entity_id,
+            entity_id,
             target,
             reason,
         )
-        try:
-            async with asyncio.timeout(DISPATCH_TIMEOUT):
-                await self.hass.services.async_call(
-                    "cover", service, data, blocking=True, context=context
-                )
-        except Exception as exc:
-            _LOGGER.warning(
-                "Source command %s failed for %s (position=%s)",
-                service,
-                self.source.entity_id,
-                target,
-                exc_info=True,
-            )
-            self.action = "source_failure"
-            self.target = None
-            self.publish()
-            raise error("source_failure") from exc
-        self.action = reason
-        self.target = target
-        self._target_bounds = self.policy.bounds
-        self._target_context = context.id if target is not None else None
-        self.publish()
+        await self.hass.services.async_call(
+            "cover", service, data, blocking=True, context=context
+        )
 
     @callback
     def close(self) -> None:

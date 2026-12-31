@@ -11,11 +11,13 @@
           "enforcement_mode": "Enforcement mode",
           "failure_policy": "Condition failure policy",
           "default_min_position": "Default minimum position",
-          "default_max_position": "Default maximum position"
+          "default_max_position": "Default maximum position",
+          "movement_timeout": "Movement command timeout"
         },
         "data_description": {
           "default_min_position": "Lower limit before applying rules.",
-          "default_max_position": "Upper limit before applying rules."
+          "default_max_position": "Upper limit before applying rules.",
+          "movement_timeout": "How long to wait for the source to respond to a movement command (1 to 30 seconds, default 3)."
         }
       },
       "reconfigure": {
@@ -28,11 +30,13 @@
           "enforcement_mode": "Enforcement mode",
           "failure_policy": "Condition failure policy",
           "default_min_position": "Default minimum position",
-          "default_max_position": "Default maximum position"
+          "default_max_position": "Default maximum position",
+          "movement_timeout": "Movement command timeout"
         },
         "data_description": {
           "default_min_position": "Lower limit before applying rules.",
-          "default_max_position": "Upper limit before applying rules."
+          "default_max_position": "Upper limit before applying rules.",
+          "movement_timeout": "How long to wait for the source to respond to a movement command (1 to 30 seconds, default 3)."
         }
       }
     },
@@ -42,7 +46,8 @@
       "duplicate_source": "Another entry already wraps this source.",
       "invalid_bounds": "The minimum must be at most the maximum.",
       "invalid_position": "Use whole positions from 0 to 100.",
-      "permission_excludes_default": "Every permission must include the entire default range."
+      "permission_excludes_default": "Every permission must include the entire default range.",
+      "invalid_movement_timeout": "Use a timeout from 1 to 30 seconds."
     }
   },
   "config_subentries": {
@@ -150,6 +155,9 @@
     },
     "invalid_position": {
       "message": "Use a whole position from 0 to 100."
+    },
+    "source_busy": {
+      "message": "The source is still processing a movement or Stop command."
     }
   }
 }

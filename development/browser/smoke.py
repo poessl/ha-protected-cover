@@ -121,6 +121,11 @@ def add_wrapper(page):
     page.get_by_role("textbox", name="Name*").fill("Browser Safe")
     page.get_by_role("button", name="Source cover Select an entity *").click()
     page.get_by_text("Fixture Delayed", exact=True).last.click()
+    timeout = page.get_by_role("spinbutton", name="Movement command timeout")
+    timeout.click()
+    timeout.press("ControlOrMeta+a")
+    timeout.press("6")
+    timeout.press("Tab")
     page.get_by_role("button", name="Submit", exact=True).click()
 
 
@@ -178,8 +183,11 @@ def reactive_scenarios(api, entry_id):
         url = "/api/config/config_entries/flow"
         begin = api.post(url, data={"handler": "protected_cover", "entry_id": entry_id})
         assert begin.ok, begin.status
+        form = begin.json()
+        fields = {field["name"]: field for field in form["data_schema"]}
+        assert fields["movement_timeout"]["description"]["suggested_value"] == 6
         finish = api.post(
-            f"{url}/{begin.json()['flow_id']}",
+            f"{url}/{form['flow_id']}",
             data={
                 "name": "Browser Safe",
                 "source": SOURCE,
