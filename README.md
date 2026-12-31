@@ -2,16 +2,20 @@
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=poessl&repository=ha-protected-cover&category=integration)
 
-> [!CAUTION]
-> **This is an AI first development, up to the point where i do not even look at the code...**
->
-> **The software is provided “as is,” without warranty of any kind, express or implied.** I make no guarantee that it will enforce your configured limits, stop your cover in time, or prevent injury or property damage. [MIT License](LICENSE)
->
-> **Test it with your own cover before relying on it.** Use independent hardware safeguards wherever unexpected movement could cause harm.
-
 Set limits on how far a cover can open or close in Home Assistant. For example, you can keep a shutter at least 40% open while a window is tilted. Set up limits using Home Assistant's condition editor and control the new cover with the usual cover actions.
 
 Tested with Home Assistant Core **2026.12.0**.
+
+> [!WARNING]
+> ha-protected-cover was developed with AI coding tools up to the point where i don't even look at the code anymore. It is is provided as is without any warranty.
+> I make no guarantee that it will enforce your configured limits, stop your cover in time, or prevent injury or property damage.
+
+> [!CAUTION]
+> **Test it with your own cover before relying on it.** Use independent hardware safeguards wherever unexpected movement could cause harm.
+> If you don't trust AI generated code interacting with your physical appliances (you shouldn't), maybe other integrations or some template covers are a better fit.
+
+> [!NOTE]
+> If you like the project, leave a GitHub star so I can call funding my slow obsolescence at the hands of lake-emptying LLMs a strategy.
 
 ## Install
 
